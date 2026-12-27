@@ -1,0 +1,213 @@
+package lecture
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+var idPattern = regexp.MustCompile("^[a-f0-9]{24}$")
+
+func ValidID(id string) bool { return idPattern.MatchString(id) }
+func DefaultRoot() string {
+	d, e := os.UserCacheDir()
+	if e != nil {
+		d = os.TempDir()
+	}
+	return filepath.Join(d, "lecture-mcp")
+}
+func NewID() string {
+	var b [12]byte
+	_, e := rand.Read(b[:])
+	if e != nil {
+		panic(e)
+	}
+	return hex.EncodeToString(b[:])
+}
+func Dir(root, id string) (string, error) {
+	if !ValidID(id) {
+		return "", errors.New("invalid lecture id")
+	}
+	return filepath.Join(root, id), nil
+}
+func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
+	var m Manifest
+	if o.Input == "" {
+		return m, errors.New("input is required")
+	}
+	if o.ID == "" {
+		o.ID = NewID()
+	}
+	dir, e := Dir(root, o.ID)
+	if e != nil {
+		return m, e
+	}
+	if e = os.MkdirAll(root, 0700); e != nil {
+		return m, e
+	}
+	if e = os.Mkdir(dir, 0700); e != nil {
+		return m, e
+	}
+	m = Manifest{ID: o.ID, Provider: "adobe-connect", Title: o.Title, Transcript: []Segment{}, Boards: []Board{}, Slides: []Slide{}, Warnings: []string{}}
+	if m.Title == "" {
+		m.Title = "Untitled lecture"
+	}
+	source, e := sourceArchive(ctx, o.Input, dir)
+	if e != nil {
+		return m, e
+	}
+	raw := filepath.Join(dir, "raw")
+	if e = os.Mkdir(raw, 0700); e != nil {
+		return m, e
+	}
+	if e = extractZIP(source, raw); e != nil {
+		return m, e
+	}
+	files, e := filesUnder(raw)
+	if e != nil {
+		return m, e
+	}
+	boards, w, e := parseBoards(files, dir)
+	if e != nil {
+		return m, e
+	}
+	m.Boards = boards
+	m.Warnings = append(m.Warnings, w...)
+	for _, p := range files {
+		ext := strings.ToLower(filepath.Ext(p))
+		switch ext {
+		case ".pdf", ".pptx", ".ppt", ".docx":
+			rel, err := filepath.Rel(dir, p)
+			if err != nil {
+				return m, err
+			}
+			textPath, extractErr := extractSlideText(ctx, dir, p, len(m.Slides))
+			if extractErr != nil {
+				m.Warnings = append(m.Warnings, "One slide asset has unavailable text; original file retained.")
+			}
+			m.Slides = append(m.Slides, Slide{Name: filepath.Base(p), Path: filepath.ToSlash(rel), TextPath: textPath})
+		}
+	}
+	if len(m.Slides) == 0 {
+		m.Warnings = append(m.Warnings, "No standalone PDF/Office slides detected. Screen-share content is not reconstructed in this version.")
+	}
+	audio, dur, w, e := mixAudio(ctx, o.FFmpeg, files, dir)
+	if e != nil {
+		return m, e
+	}
+	m.Audio = audio
+	m.DurationMS = dur
+	m.Warnings = append(m.Warnings, w...)
+	for _, b := range m.Boards {
+		if b.TimeMS > m.DurationMS {
+			m.DurationMS = b.TimeMS
+		}
+	}
+	// Preserve the extracted evidence even if speech recognition is unavailable.
+	if e = SaveManifest(dir, m); e != nil {
+		return m, e
+	}
+	if o.SkipTranscript {
+		m.Warnings = append(m.Warnings, "Transcription explicitly skipped.")
+	}
+	if !o.SkipTranscript && audio != "" {
+		segs, err := transcribe(ctx, dir, audio, o)
+		if err != nil {
+			m.Warnings = append(m.Warnings, err.Error())
+		} else {
+			m.Transcript = segs
+			if len(segs) == 0 {
+				m.Warnings = append(m.Warnings, "No speech recognized.")
+			}
+		}
+	}
+	if len(m.Transcript) == 0 {
+		m.Warnings = append(m.Warnings, "Transcript missing; do not infer professor statements or exam emphasis from audio.")
+	}
+	if e = SaveManifest(dir, m); e != nil {
+		return m, e
+	}
+	return m, nil
+}
+
+type Summary struct {
+	ID                 string   `json:"id"`
+	Title              string   `json:"title"`
+	DurationMS         int64    `json:"duration_ms"`
+	TranscriptSegments int      `json:"transcript_segments"`
+	BoardSnapshots     int      `json:"board_snapshots"`
+	Slides             []Slide  `json:"slides"`
+	Warnings           []string `json:"warnings"`
+	Directory          string   `json:"directory"`
+}
+
+func Describe(root string, m Manifest) Summary {
+	dir, _ := Dir(root, m.ID)
+	return Summary{m.ID, m.Title, m.DurationMS, len(m.Transcript), len(m.Boards), m.Slides, m.Warnings, dir}
+}
+
+type Chunk struct {
+	ID         string    `json:"id"`
+	StartMS    int64     `json:"start_ms"`
+	EndMS      int64     `json:"end_ms"`
+	NextMS     *int64    `json:"next_ms,omitempty"`
+	Transcript []Segment `json:"transcript"`
+	Boards     []Board   `json:"boards"`
+}
+
+func Content(m Manifest, start, window int64) (Chunk, error) {
+	if start < 0 || window <= 0 || window > 600000 || start > m.DurationMS {
+		return Chunk{}, fmt.Errorf("invalid time range; window must be 1..600000 ms")
+	}
+	end := start + window
+	if end > m.DurationMS {
+		end = m.DurationMS
+	}
+	c := Chunk{ID: m.ID, StartMS: start, EndMS: end, Transcript: []Segment{}, Boards: []Board{}}
+	for _, s := range m.Transcript {
+		if s.EndMS >= start && s.StartMS <= end {
+			c.Transcript = append(c.Transcript, s)
+		}
+	}
+	for _, b := range m.Boards {
+		if b.TimeMS >= start && b.TimeMS <= end {
+			c.Boards = append(c.Boards, b)
+		}
+	}
+	if end < m.DurationMS {
+		c.NextMS = &end
+	}
+	return c, nil
+}
+func TranscribeExisting(ctx context.Context, root, id string, o Options) (Manifest, error) {
+	dir, e := Dir(root, id)
+	if e != nil {
+		return Manifest{}, e
+	}
+	m, e := LoadManifest(dir)
+	if e != nil {
+		return m, e
+	}
+	seg, e := transcribe(ctx, dir, m.Audio, o)
+	if e != nil {
+		return m, e
+	}
+	m.Transcript = seg
+	var warnings []string
+	for _, w := range m.Warnings {
+		if !strings.HasPrefix(w, "Transcript missing") && !strings.HasPrefix(w, "Transcription explicitly") && !strings.HasPrefix(w, "local transcription failed") && !strings.Contains(w, "uv is required") {
+			warnings = append(warnings, w)
+		}
+	}
+	m.Warnings = warnings
+	if len(seg) == 0 {
+		m.Warnings = append(m.Warnings, "No speech recognized.")
+	}
+	return m, SaveManifest(dir, m)
+}

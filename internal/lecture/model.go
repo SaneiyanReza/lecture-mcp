@@ -1,0 +1,64 @@
+package lecture
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+)
+
+type Segment struct {
+	StartMS int64  `json:"start_ms"`
+	EndMS   int64  `json:"end_ms"`
+	Text    string `json:"text"`
+}
+type Board struct {
+	Index  int      `json:"index"`
+	Page   string   `json:"page"`
+	TimeMS int64    `json:"time_ms"`
+	Text   []string `json:"text,omitempty"`
+	Image  string   `json:"image,omitempty"`
+}
+type Slide struct {
+	TextPath string `json:"text_path,omitempty"`
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+}
+type Manifest struct {
+	ID         string    `json:"id"`
+	Provider   string    `json:"provider"`
+	Title      string    `json:"title"`
+	DurationMS int64     `json:"duration_ms"`
+	Transcript []Segment `json:"transcript"`
+	Boards     []Board   `json:"boards"`
+	Slides     []Slide   `json:"slides"`
+	Warnings   []string  `json:"warnings"`
+	Audio      string    `json:"audio,omitempty"`
+}
+type Options struct {
+	Input          string
+	ID             string
+	Title          string
+	Language       string
+	FFmpeg         string
+	FFprobe        string
+	Transcriber    string
+	Model          string
+	SkipTranscript bool
+}
+
+func SaveManifest(dir string, m Manifest) error {
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0600)
+}
+func LoadManifest(dir string) (Manifest, error) {
+	var m Manifest
+	b, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return m, err
+	}
+	err = json.Unmarshal(b, &m)
+	return m, err
+}
