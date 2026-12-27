@@ -60,7 +60,7 @@ def main():
             rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke-test", "version": "0.1.0"}})
             rpc("notifications/initialized", notify=True)
             tools = {t["name"] for t in rpc("tools/list")["tools"]}
-            assert {"prepare_lecture", "get_status", "get_lecture_content", "get_whiteboard", "get_visual", "get_slide", "get_exam_note_template"} <= tools
+            assert {"prepare_lecture", "transcribe_lecture", "get_status", "get_lecture_content", "get_whiteboard", "get_visual", "get_slide", "get_exam_note_template"} <= tools
             result = json.loads(call("prepare_lecture", {"input": fixture, "skip_transcript": True})[0]["text"])
             assert result["state"] == "running"
             lecture_id = result["id"]

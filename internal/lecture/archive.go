@@ -52,6 +52,7 @@ func sourceArchive(ctx context.Context, input, dir string) (string, error) {
 	if res.StatusCode != 200 {
 		return "", fmt.Errorf("recording download HTTP %d; provide an authorized ZIP if necessary", res.StatusCode)
 	}
+	writeStage(dir, "download", res.ContentLength)
 	if res.ContentLength > maxArchiveBytes {
 		return "", errors.New("archive exceeds 2 GiB limit")
 	}

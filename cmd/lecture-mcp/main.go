@@ -37,6 +37,15 @@ func run(ctx context.Context, args []string) error {
 	case "help", "--help", "-h":
 		_ = usage()
 		return nil
+	case "doctor":
+		f := flag.NewFlagSet("doctor", flag.ContinueOnError)
+		ff := f.String("ffmpeg", "ffmpeg", "FFmpeg executable")
+		uv := f.String("uv", "uv", "uv executable")
+		model := f.String("model", "small", "model name or local directory")
+		if e := f.Parse(args[1:]); e != nil {
+			return e
+		}
+		return printJSON(lecture.CheckSetup(*ff, *uv, *model))
 	case "prompt":
 		fmt.Print(lecture.ExamPrompt)
 		return nil
@@ -45,15 +54,17 @@ func run(ctx context.Context, args []string) error {
 		root := f.String("data-dir", lecture.DefaultRoot(), "private data directory")
 		ff := f.String("ffmpeg", "ffmpeg", "FFmpeg executable")
 		uv := f.String("uv", "uv", "uv executable")
+		model := f.String("model", "small", "default Whisper model name or verified local directory")
 		if e := f.Parse(args[1:]); e != nil {
 			return e
 		}
-		return serve(ctx, *root, *ff, *uv)
+		return serve(ctx, *root, *ff, *uv, *model)
 	case "prepare":
 		f := flag.NewFlagSet("prepare", flag.ContinueOnError)
 		root := f.String("data-dir", lecture.DefaultRoot(), "private data directory")
 		var o lecture.Options
 		f.StringVar(&o.Input, "input", "", "authorized recording link or ZIP")
+		f.BoolVar(&o.ForceRefresh, "force-refresh", false, "ignore cached recording and process again")
 		f.StringVar(&o.ScreenVideo, "screen-video", "", "optional authorized local video of the recorded screen")
 		f.Int64Var(&o.ScreenStartMS, "screen-start-ms", 0, "screen video start offset in lecture milliseconds")
 		f.StringVar(&o.Title, "title", "", "lecture title")
@@ -99,7 +110,7 @@ func run(ctx context.Context, args []string) error {
 		if e != nil {
 			return e
 		}
-		m, e := lecture.LoadManifest(dir)
+		m, e := lecture.LoadEvidenceManifest(dir)
 		if e != nil {
 			return e
 		}
@@ -116,6 +127,6 @@ func run(ctx context.Context, args []string) error {
 	}
 }
 func usage() error {
-	fmt.Fprintln(os.Stderr, "Usage: lecture-mcp <prepare|transcribe|inspect|content|prompt|serve|version> [options]")
+	fmt.Fprintln(os.Stderr, "Usage: lecture-mcp <doctor|prepare|transcribe|inspect|content|prompt|serve|version> [options]")
 	return errors.New("choose a command (see README)")
 }

@@ -41,6 +41,22 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	if o.Input == "" {
 		return m, errors.New("input is required")
 	}
+	key, e := SourceFingerprint(o.Input)
+	if e != nil {
+		return m, e
+	}
+	if !o.ForceRefresh && o.ScreenVideo == "" {
+		cached, ok, e := FindCached(root, o.Input)
+		if e != nil {
+			return m, e
+		}
+		if ok {
+			if !o.SkipTranscript && len(cached.Transcript) == 0 && cached.Audio != "" {
+				return TranscribeExisting(ctx, root, cached.ID, o)
+			}
+			return cached, nil
+		}
+	}
 	if o.ID == "" {
 		o.ID = NewID()
 	}
@@ -54,10 +70,11 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	if e = os.Mkdir(dir, 0700); e != nil {
 		return m, e
 	}
-	m = Manifest{ID: o.ID, Provider: "adobe-connect", Title: o.Title, Transcript: []Segment{}, Boards: []Board{}, Visuals: []VisualFrame{}, Slides: []Slide{}, Warnings: []string{}}
+	m = Manifest{ID: o.ID, SourceFingerprint: key, Provider: "adobe-connect", Title: o.Title, Transcript: []Segment{}, Boards: []Board{}, Visuals: []VisualFrame{}, Slides: []Slide{}, Warnings: []string{}}
 	if m.Title == "" {
 		m.Title = "Untitled lecture"
 	}
+	writeStage(dir, "acquiring_archive", 0)
 	source, e := sourceArchive(ctx, o.Input, dir)
 	if e != nil {
 		return m, e
@@ -66,6 +83,7 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	if e = os.Mkdir(raw, 0700); e != nil {
 		return m, e
 	}
+	writeStage(dir, "extracting_archive", 0)
 	if e = extractZIP(source, raw); e != nil {
 		return m, e
 	}
@@ -73,6 +91,7 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	if e != nil {
 		return m, e
 	}
+	writeStage(dir, "analyzing_whiteboards_and_slides", 0)
 	boards, w, e := parseBoards(files, dir)
 	if e != nil {
 		return m, e
@@ -102,6 +121,7 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	if len(m.Slides) == 0 {
 		m.Warnings = append(m.Warnings, "No standalone PDF/Office slides or shared-document references detected.")
 	}
+	writeStage(dir, "extracting_audio", 0)
 	audio, dur, w, e := mixAudio(ctx, o.FFmpeg, files, dir)
 	if e != nil {
 		return m, e
@@ -114,6 +134,7 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 			m.DurationMS = b.TimeMS
 		}
 	}
+	writeStage(dir, "extracting_screen_frames", 0)
 	visuals, visualWarnings, e := extractVisualFrames(ctx, dir, files, o)
 	if e != nil {
 		return m, e
@@ -136,6 +157,7 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 		m.Warnings = append(m.Warnings, "Transcription explicitly skipped.")
 	}
 	if !o.SkipTranscript && audio != "" {
+		writeStage(dir, "transcribing", 0)
 		segs, err := transcribe(ctx, dir, audio, o)
 		if err != nil {
 			m.Warnings = append(m.Warnings, err.Error())
@@ -152,10 +174,17 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	if e = SaveManifest(dir, m); e != nil {
 		return m, e
 	}
+	if len(m.Transcript) > 0 {
+		writeStage(dir, "complete", 0)
+	} else {
+		writeStage(dir, "partial", 0)
+	}
 	return m, nil
 }
 
 type Summary struct {
+	AudioAvailable     bool     `json:"audio_available"`
+	TranscriptState    string   `json:"transcript_state"`
 	ScreenSnapshots    int      `json:"screen_snapshots"`
 	ID                 string   `json:"id"`
 	Title              string   `json:"title"`
@@ -169,17 +198,27 @@ type Summary struct {
 
 func Describe(root string, m Manifest) Summary {
 	dir, _ := Dir(root, m.ID)
-	return Summary{ScreenSnapshots: len(m.Visuals), ID: m.ID, Title: m.Title, DurationMS: m.DurationMS, TranscriptSegments: len(m.Transcript), BoardSnapshots: len(m.Boards), Slides: m.Slides, Warnings: m.Warnings, Directory: dir}
+	state := m.TranscriptState
+	if state == "" {
+		if len(m.Transcript) > 0 {
+			state = "complete"
+		} else {
+			state = "unavailable"
+		}
+	}
+	return Summary{AudioAvailable: m.Audio != "", TranscriptState: state, ScreenSnapshots: len(m.Visuals), ID: m.ID, Title: m.Title, DurationMS: m.DurationMS, TranscriptSegments: len(m.Transcript), BoardSnapshots: len(m.Boards), Slides: m.Slides, Warnings: m.Warnings, Directory: dir}
 }
 
 type Chunk struct {
-	Visuals    []VisualFrame `json:"visuals"`
-	ID         string        `json:"id"`
-	StartMS    int64         `json:"start_ms"`
-	EndMS      int64         `json:"end_ms"`
-	NextMS     *int64        `json:"next_ms,omitempty"`
-	Transcript []Segment     `json:"transcript"`
-	Boards     []Board       `json:"boards"`
+	TranscriptState            string        `json:"transcript_state"`
+	TranscriptAvailableUntilMS int64         `json:"transcript_available_until_ms"`
+	Visuals                    []VisualFrame `json:"visuals"`
+	ID                         string        `json:"id"`
+	StartMS                    int64         `json:"start_ms"`
+	EndMS                      int64         `json:"end_ms"`
+	NextMS                     *int64        `json:"next_ms,omitempty"`
+	Transcript                 []Segment     `json:"transcript"`
+	Boards                     []Board       `json:"boards"`
 }
 
 func Content(m Manifest, start, window int64) (Chunk, error) {
@@ -191,6 +230,19 @@ func Content(m Manifest, start, window int64) (Chunk, error) {
 		end = m.DurationMS
 	}
 	c := Chunk{ID: m.ID, StartMS: start, EndMS: end, Transcript: []Segment{}, Boards: []Board{}, Visuals: []VisualFrame{}}
+	c.TranscriptState = m.TranscriptState
+	if c.TranscriptState == "" {
+		if len(m.Transcript) > 0 {
+			c.TranscriptState = "complete"
+		} else {
+			c.TranscriptState = "unavailable"
+		}
+	}
+	if c.TranscriptState == "complete" {
+		c.TranscriptAvailableUntilMS = m.DurationMS
+	} else if len(m.Transcript) > 0 {
+		c.TranscriptAvailableUntilMS = m.Transcript[len(m.Transcript)-1].EndMS
+	}
 	for _, s := range m.Transcript {
 		if s.EndMS >= start && s.StartMS <= end {
 			c.Transcript = append(c.Transcript, s)
@@ -220,6 +272,7 @@ func TranscribeExisting(ctx context.Context, root, id string, o Options) (Manife
 	if e != nil {
 		return m, e
 	}
+	writeStage(dir, "transcribing", 0)
 	seg, e := transcribe(ctx, dir, m.Audio, o)
 	if e != nil {
 		return m, e
@@ -234,6 +287,11 @@ func TranscribeExisting(ctx context.Context, root, id string, o Options) (Manife
 	m.Warnings = warnings
 	if len(seg) == 0 {
 		m.Warnings = append(m.Warnings, "No speech recognized.")
+	}
+	if len(seg) > 0 {
+		writeStage(dir, "complete", 0)
+	} else {
+		writeStage(dir, "partial", 0)
 	}
 	return m, SaveManifest(dir, m)
 }

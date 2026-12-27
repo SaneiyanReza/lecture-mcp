@@ -31,6 +31,12 @@ Local-first Go CLI and Model Context Protocol (MCP) server that extracts time-al
 
 On Windows use an .exe suffix. No database or hosted backend is needed. The GitHub repository is private during MVP validation.
 
+## Check setup
+
+    lecture-mcp doctor --ffmpeg ffmpeg --uv uv --model small
+
+This command checks the local prerequisites without making network requests. GPU acceleration is chosen automatically when compatible CUDA libraries are available; otherwise CPU int8 is used. See the [faster-whisper GPU requirements](https://github.com/SYSTRAN/faster-whisper#gpu) for CUDA 12 and cuDNN 9 setup. Set LECTURE_MCP_WHISPER_DEVICE=cpu or cuda explicitly if needed. The GPU driver alone is not proof that the required runtime is installed.
+
 ## CLI quick start
 
     lecture-mcp prepare --input "/path/to/recording.zip" --title "Computer Architecture - 05" --language fa
@@ -69,19 +75,24 @@ In the agent, ask:
 
 > Prepare my authorized lecture ZIP, poll its status, read the exam-note template, retrieve every time window and relevant whiteboard image, then create Persian exam-ready notes in Courses/Computer-Architecture/Session-05/Notes.md. Do not invent professor statements; distinguish AI-generated solutions and cite timestamps.
 
+One-link workflow: give your Agent an authorized lecture URL or ZIP and ask for an exam-ready notebook. The MCP server instructions guide the Agent through prepare, status polling, transcription, assets and the exam template. Cached recordings are reused by a fingerprint of the host and recording path (session tokens are excluded, never stored). Local ZIPs use a content hash. Use force_refresh (CLI --force-refresh) only when underlying content changed or you explicitly want to reprocess.
+
+While an ASR job is running, get_status includes its stage/progress and get_lecture_content can expose partial transcript checkpoints. A partial notebook must be clearly marked incomplete until all available evidence is processed.
+
 ### MCP tools
 
 | Tool | Purpose |
 | --- | --- |
 | prepare_lecture | Starts one asynchronous local extraction job. |
 | get_status | Polls job; partial indicates missing transcript, not successful full analysis. |
+| transcribe_lecture | Resumes ASR of existing extracted lecture audio by ID without redownloading. |
 | get_lecture_content | Retrieves bounded chronological content windows, following next_ms. |
 | get_whiteboard | Returns a reconstructed board PNG and typed text. |
 | get_visual | Reads timestamped screen share frame for vision-capable agents. |
 | get_slide | Reads slide metadata and extracted text (when available). |
 | get_exam_note_template | Returns a consistent note-writing and provenance standard. |
 
-The AI host receives requested transcript/board evidence. That host's model usage, image support, data handling and context limits apply. The MCP engine does not require an additional LLM API key and does not itself generate a final note. The AI host may send evidence to its model provider.
+When a lecture is partial because transcription was skipped, call transcribe_lecture with its ID, poll get_status, then retrieve the complete evidence. Configure the local server with serve --model /absolute/path/to/verified/model to reuse an offline model. Do not start duplicate jobs; if a process crashes and leaves a .transcribing lock, verify no transcription is running before removing that lock. The AI host receives requested transcript/board evidence. That host's model usage, image support, data handling and context limits apply. The MCP engine does not require an additional LLM API key and does not itself generate a final note. The AI host may send evidence to its model provider.
 
 ## Output standard
 

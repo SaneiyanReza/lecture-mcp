@@ -17,6 +17,16 @@ func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, e
 	if audio == "" {
 		return nil, fmt.Errorf("no audio to transcribe")
 	}
+	if !filepath.IsLocal(filepath.FromSlash(audio)) || filepath.Ext(audio) != ".wav" {
+		return nil, fmt.Errorf("invalid lecture audio path")
+	}
+	lock := filepath.Join(dir, ".transcribing")
+	lf, e := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if e != nil {
+		return nil, fmt.Errorf("lecture transcription is already running or locked")
+	}
+	lf.Close()
+	defer os.Remove(lock)
 	runner := o.Transcriber
 	if runner == "" {
 		runner = "uv"

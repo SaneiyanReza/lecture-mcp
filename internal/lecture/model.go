@@ -32,18 +32,21 @@ type Slide struct {
 	Path     string `json:"path"`
 }
 type Manifest struct {
-	Visuals    []VisualFrame `json:"visuals"`
-	ID         string        `json:"id"`
-	Provider   string        `json:"provider"`
-	Title      string        `json:"title"`
-	DurationMS int64         `json:"duration_ms"`
-	Transcript []Segment     `json:"transcript"`
-	Boards     []Board       `json:"boards"`
-	Slides     []Slide       `json:"slides"`
-	Warnings   []string      `json:"warnings"`
-	Audio      string        `json:"audio,omitempty"`
+	SourceFingerprint string        `json:"source_fingerprint,omitempty"`
+	TranscriptState   string        `json:"transcript_state,omitempty"`
+	Visuals           []VisualFrame `json:"visuals"`
+	ID                string        `json:"id"`
+	Provider          string        `json:"provider"`
+	Title             string        `json:"title"`
+	DurationMS        int64         `json:"duration_ms"`
+	Transcript        []Segment     `json:"transcript"`
+	Boards            []Board       `json:"boards"`
+	Slides            []Slide       `json:"slides"`
+	Warnings          []string      `json:"warnings"`
+	Audio             string        `json:"audio,omitempty"`
 }
 type Options struct {
+	ForceRefresh   bool
 	ScreenVideo    string
 	ScreenStartMS  int64
 	Input          string

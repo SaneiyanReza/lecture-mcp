@@ -3,6 +3,8 @@ import argparse
 import json
 import os
 import wave
+import ctypes
+import sys
 import numpy as np
 
 def load_pcm(path):
@@ -14,6 +16,24 @@ def load_pcm(path):
     samples *= 1.0 / 32768.0
     return samples
 
+def choose_device():
+    requested = os.environ.get("LECTURE_MCP_WHISPER_DEVICE", "auto")
+    if requested not in ("auto", "cpu", "cuda"):
+        raise ValueError("device must be auto, cpu or cuda")
+    if requested != "auto":
+        return requested
+    try:
+        import ctranslate2
+        if ctranslate2.get_cuda_device_count() == 0:
+            return "cpu"
+        libraries = ("cublas64_12.dll", "cublasLt64_12.dll", "cudnn64_9.dll") if sys.platform == "win32" else ("libcublas.so.12", "libcublasLt.so.12", "libcudnn.so.9")
+        for library in libraries:
+            ctypes.CDLL(library)
+        return "cuda"
+    except (OSError, RuntimeError, ImportError) as err:
+        print("CUDA runtime unavailable; using CPU:", str(err), file=sys.stderr)
+        return "cpu"
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("audio")
@@ -21,8 +41,11 @@ def main():
     parser.add_argument("language")
     parser.add_argument("model")
     args = parser.parse_args()
-    device = os.environ.get("LECTURE_MCP_WHISPER_DEVICE", "cpu")
-    compute = os.environ.get("LECTURE_MCP_WHISPER_COMPUTE_TYPE", "int8" if device == "cpu" else "float16")
+    device = choose_device()
+    compute = os.environ.get("LECTURE_MCP_WHISPER_COMPUTE_TYPE", "int8" if device == "cpu" else "int8_float16")
+    print("ASR device:", device, "compute type:", compute, file=sys.stderr)
+    with open(args.output + ".progress", "w", encoding="utf-8") as progress:
+        json.dump({"segments": 0, "last_end_ms": 0}, progress)
     from faster_whisper import WhisperModel
     samples = load_pcm(args.audio)
     model = WhisperModel(args.model, device=device, compute_type=compute)
@@ -32,6 +55,13 @@ def main():
     )
     duration_ms = round(len(samples) / 16)
     result = []
+    partial_path = os.path.splitext(args.output)[0] + ".partial.json"
+    def checkpoint():
+        tmp_partial = partial_path + ".tmp"
+        with open(tmp_partial, "w", encoding="utf-8") as f:
+            json.dump(result, f, ensure_ascii=False)
+        os.replace(tmp_partial, partial_path)
+    checkpoint()
     for s in segments:
         if not s.text.strip():
             continue
@@ -41,6 +71,7 @@ def main():
             continue
         result.append({"start_ms": start_ms, "end_ms": end_ms, "text": s.text.strip()})
         if len(result) % 25 == 0:
+            checkpoint()
             with open(args.output + ".progress", "w", encoding="utf-8") as progress:
                 json.dump({"segments": len(result), "last_end_ms": result[-1]["end_ms"]}, progress)
     tmp = args.output + ".tmp"
