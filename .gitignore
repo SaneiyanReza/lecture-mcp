@@ -23,3 +23,8 @@ __pycache__/
 .DS_Store
 .vscode/
 .cursor/
+
+# Private study notes and machine-specific MCP configuration
+/Courses/
+/courses/
+/.codex/config.toml
