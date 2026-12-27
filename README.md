@@ -11,7 +11,7 @@ Local-first Go CLI and Model Context Protocol (MCP) server that extracts time-al
 - Import Adobe Connect recording ZIP or authorized HTTPS archive download link.
 - Reconstruct cameraVoip/voip audio on the recording timeline using FFmpeg.
 - Recover supported XML whiteboard text, lines, rectangles and pen strokes as SVG and PNG snapshots. PNG contains strokes; typed text is available separately and in SVG.
-- List original PDF/Office assets and extract PPTX/DOCX text; PDF text requires optional pdftotext. Screen-share video and arbitrary slide annotations are not yet reconstructed.
+- List original PDF/Office assets and extract PPTX/DOCX text; PDF text requires optional pdftotext. Shared-document references are identified when source bytes are absent; screen-share video and arbitrary slide annotations are not yet reconstructed.
 - Optional local Persian or multilingual speech recognition using faster-whisper.
 - Timestamped JSON content windows, whiteboard images and exam-note instructions over MCP stdio.
 - CLI works independently of the IDE; the AI client is needed to compose notes.
@@ -44,7 +44,7 @@ To extract without transcription first, add --skip-transcript. Resume later:
 
     lecture-mcp transcribe --id <lecture-id> --language fa --model small
 
-Use --data-dir to choose a private location outside the source checkout. Default: OS user cache / lecture-mcp. The engine saves raw assets, lecture.wav, transcript.json, whiteboard snapshots and manifest.json. Audio/ZIP data can consume substantial disk space. Delete only the generated lecture directory when no longer needed.
+For offline use with a verified, previously downloaded faster-whisper model, pass an absolute local directory as --model. Install dependencies once before disconnecting. Use --data-dir to choose a private location outside the source checkout. Default: OS user cache / lecture-mcp. The engine saves raw assets, lecture.wav, transcript.json, whiteboard snapshots and manifest.json. Audio/ZIP data can consume substantial disk space. Delete only the generated lecture directory when no longer needed.
 
 ## Set up MCP
 

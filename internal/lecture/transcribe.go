@@ -39,11 +39,8 @@ func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, e
 	if model == "" {
 		model = "small"
 	}
-	// Accept a known named model only: avoid arbitrary downloads or executable inputs.
-	switch model {
-	case "tiny", "base", "small", "medium", "large-v3", "turbo":
-	default:
-		return nil, fmt.Errorf("unsupported Whisper model")
+	if e = validateModel(model); e != nil {
+		return nil, e
 	}
 	cmd := exec.CommandContext(ctx, exe, "run", "--python", "3.12", "--with", "faster-whisper==1.2.1", "python", script, filepath.Join(dir, audio), output, lang, model)
 	log, e := os.OpenFile(filepath.Join(dir, "transcription.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
@@ -65,4 +62,21 @@ func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, e
 		return nil, e
 	}
 	return result, nil
+}
+
+func validateModel(model string) error {
+	switch model {
+	case "tiny", "base", "small", "medium", "large-v3", "turbo":
+		return nil
+	}
+	if !filepath.IsAbs(model) {
+		return fmt.Errorf("use a supported Whisper model name or an absolute local model directory")
+	}
+	for _, name := range []string{"config.json", "model.bin", "tokenizer.json", "vocabulary.txt"} {
+		info, e := os.Stat(filepath.Join(model, name))
+		if e != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return fmt.Errorf("incomplete local Whisper model directory: missing %s", name)
+		}
+	}
+	return nil
 }

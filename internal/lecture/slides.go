@@ -138,3 +138,39 @@ func (l *limitedWriter) Write(p []byte) (int, error) {
 	l.remain -= n
 	return n, e
 }
+
+func discoverSlideReferences(files []string, embedded []Slide) []Slide {
+	seen := map[string]bool{}
+	for _, s := range embedded {
+		seen["name:"+strings.ToLower(s.Name)] = true
+	}
+	var result []Slide
+	for _, p := range files {
+		if !strings.EqualFold(filepath.Base(p), "mainstream.xml") {
+			continue
+		}
+		root, e := parseXML(p)
+		if e != nil {
+			continue
+		}
+		root.walk("Message", func(m *node) {
+			m.walk("documentDescriptor", func(d *node) {
+				name := strings.TrimSpace(d.field("theName"))
+				kind := strings.ToLower(d.field("theType"))
+				if name == "" || (kind != "pdf2swf" && !strings.Contains(kind, "producer") && !strings.HasSuffix(strings.ToLower(name), ".pdf") && !strings.HasSuffix(strings.ToLower(name), ".pptx")) {
+					return
+				}
+				id := d.field("scoID")
+				if id == "" {
+					id = name
+				}
+				if seen["id:"+id] || seen["name:"+strings.ToLower(name)] {
+					return
+				}
+				seen["id:"+id] = true
+				result = append(result, Slide{Name: filepath.Base(name), Source: "reference-only", StartMS: m.millis()})
+			})
+		})
+	}
+	return result
+}

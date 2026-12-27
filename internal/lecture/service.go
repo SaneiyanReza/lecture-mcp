@@ -91,8 +91,13 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 			if extractErr != nil {
 				m.Warnings = append(m.Warnings, "One slide asset has unavailable text; original file retained.")
 			}
-			m.Slides = append(m.Slides, Slide{Name: filepath.Base(p), Path: filepath.ToSlash(rel), TextPath: textPath})
+			m.Slides = append(m.Slides, Slide{Name: filepath.Base(p), Path: filepath.ToSlash(rel), TextPath: textPath, Source: "embedded"})
 		}
+	}
+	refs := discoverSlideReferences(files, m.Slides)
+	if len(refs) > 0 {
+		m.Slides = append(m.Slides, refs...)
+		m.Warnings = append(m.Warnings, "Shared presentation/PDF references detected in the recording timeline, but original document bytes are absent from this archive. Supply authorized original slides to study their content.")
 	}
 	if len(m.Slides) == 0 {
 		m.Warnings = append(m.Warnings, "No standalone PDF/Office slides detected. Screen-share content is not reconstructed in this version.")

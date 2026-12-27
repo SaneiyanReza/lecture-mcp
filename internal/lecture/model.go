@@ -19,6 +19,8 @@ type Board struct {
 	Image  string   `json:"image,omitempty"`
 }
 type Slide struct {
+	Source   string `json:"source,omitempty"`
+	StartMS  int64  `json:"start_ms,omitempty"`
 	TextPath string `json:"text_path,omitempty"`
 	Name     string `json:"name"`
 	Path     string `json:"path"`
