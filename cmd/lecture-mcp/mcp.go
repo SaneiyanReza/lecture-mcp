@@ -13,6 +13,8 @@ import (
 )
 
 type prepareArgs struct {
+	ScreenVideo    string `json:"screen_video,omitempty" jsonschema:"Optional authorized local video of the recorded screen"`
+	ScreenStartMS  int64  `json:"screen_start_ms,omitempty"`
 	Input          string `json:"input" jsonschema:"Authorized Adobe Connect recording HTTPS URL or local ZIP path"`
 	Title          string `json:"title,omitempty"`
 	Language       string `json:"language,omitempty" jsonschema:"Language code such as fa or auto"`
@@ -29,7 +31,7 @@ type contentArgs struct {
 }
 type boardArgs struct {
 	ID    string `json:"id"`
-	Index int    `json:"index" jsonschema:"Zero-based index in the manifest boards array"`
+	Index int    `json:"index" jsonschema:"Zero-based index in the corresponding manifest array"`
 }
 type job struct {
 	ID      string           `json:"id"`
@@ -69,7 +71,7 @@ func serve(ctx context.Context, root, ffmpeg, uv string) error {
 		running = true
 		mu.Unlock()
 		go func() {
-			o := lecture.Options{ID: id, Input: a.Input, Title: a.Title, Language: a.Language, Model: a.Model, SkipTranscript: a.SkipTranscript, FFmpeg: ffmpeg, Transcriber: uv}
+			o := lecture.Options{ID: id, Input: a.Input, Title: a.Title, ScreenVideo: a.ScreenVideo, ScreenStartMS: a.ScreenStartMS, Language: a.Language, Model: a.Model, SkipTranscript: a.SkipTranscript, FFmpeg: ffmpeg, Transcriber: uv}
 			m, e := lecture.Prepare(ctx, root, o)
 			j := job{ID: id, State: "complete"}
 			if e != nil {
@@ -155,6 +157,33 @@ func serve(ctx context.Context, root, ffmpeg, uv string) error {
 		}
 		meta, _ := json.Marshal(b)
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(meta)}, &mcp.ImageContent{Data: data, MIMEType: "image/png"}}}, nil, nil
+	})
+	mcp.AddTool(srv, &mcp.Tool{Name: "get_visual", Description: "Read a sampled screen-share frame and timestamp. Use vision to interpret visible text or diagrams; not a verbatim transcript."}, func(_ context.Context, _ *mcp.CallToolRequest, a boardArgs) (*mcp.CallToolResult, any, error) {
+		dir, e := lecture.Dir(root, a.ID)
+		if e != nil {
+			return nil, nil, e
+		}
+		m, e := lecture.LoadManifest(dir)
+		if e != nil {
+			return nil, nil, e
+		}
+		if a.Index < 0 || a.Index >= len(m.Visuals) {
+			return nil, nil, fmt.Errorf("visual index out of range")
+		}
+		v := m.Visuals[a.Index]
+		p := filepath.FromSlash(v.Image)
+		if !filepath.IsLocal(p) || filepath.Ext(p) != ".png" {
+			return nil, nil, fmt.Errorf("invalid visual path")
+		}
+		b, e := os.ReadFile(filepath.Join(dir, p))
+		if e != nil {
+			return nil, nil, e
+		}
+		if len(b) > 8<<20 {
+			return nil, nil, fmt.Errorf("visual image exceeds inline limit; inspect local file")
+		}
+		meta, _ := json.Marshal(v)
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(meta)}, &mcp.ImageContent{Data: b, MIMEType: "image/png"}}}, nil, nil
 	})
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_slide", Description: "Get original slide metadata and extracted text if available. The file remains private on disk."}, func(_ context.Context, _ *mcp.CallToolRequest, a boardArgs) (*mcp.CallToolResult, any, error) {
 		dir, e := lecture.Dir(root, a.ID)

@@ -54,7 +54,7 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	if e = os.Mkdir(dir, 0700); e != nil {
 		return m, e
 	}
-	m = Manifest{ID: o.ID, Provider: "adobe-connect", Title: o.Title, Transcript: []Segment{}, Boards: []Board{}, Slides: []Slide{}, Warnings: []string{}}
+	m = Manifest{ID: o.ID, Provider: "adobe-connect", Title: o.Title, Transcript: []Segment{}, Boards: []Board{}, Visuals: []VisualFrame{}, Slides: []Slide{}, Warnings: []string{}}
 	if m.Title == "" {
 		m.Title = "Untitled lecture"
 	}
@@ -100,7 +100,7 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 		m.Warnings = append(m.Warnings, "Shared presentation/PDF references detected in the recording timeline, but original document bytes are absent from this archive. Supply authorized original slides to study their content.")
 	}
 	if len(m.Slides) == 0 {
-		m.Warnings = append(m.Warnings, "No standalone PDF/Office slides detected. Screen-share content is not reconstructed in this version.")
+		m.Warnings = append(m.Warnings, "No standalone PDF/Office slides or shared-document references detected.")
 	}
 	audio, dur, w, e := mixAudio(ctx, o.FFmpeg, files, dir)
 	if e != nil {
@@ -113,6 +113,20 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 		if b.TimeMS > m.DurationMS {
 			m.DurationMS = b.TimeMS
 		}
+	}
+	visuals, visualWarnings, e := extractVisualFrames(ctx, dir, files, o)
+	if e != nil {
+		return m, e
+	}
+	m.Visuals = visuals
+	m.Warnings = append(m.Warnings, visualWarnings...)
+	for _, v := range m.Visuals {
+		if v.TimeMS > m.DurationMS {
+			m.DurationMS = v.TimeMS
+		}
+	}
+	if len(m.Visuals) == 0 {
+		m.Warnings = append(m.Warnings, "No decodable shared-screen frame evidence. Supply an authorized screen recording or original slide files when necessary.")
 	}
 	// Preserve the extracted evidence even if speech recognition is unavailable.
 	if e = SaveManifest(dir, m); e != nil {
@@ -142,6 +156,7 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 }
 
 type Summary struct {
+	ScreenSnapshots    int      `json:"screen_snapshots"`
 	ID                 string   `json:"id"`
 	Title              string   `json:"title"`
 	DurationMS         int64    `json:"duration_ms"`
@@ -154,16 +169,17 @@ type Summary struct {
 
 func Describe(root string, m Manifest) Summary {
 	dir, _ := Dir(root, m.ID)
-	return Summary{m.ID, m.Title, m.DurationMS, len(m.Transcript), len(m.Boards), m.Slides, m.Warnings, dir}
+	return Summary{ScreenSnapshots: len(m.Visuals), ID: m.ID, Title: m.Title, DurationMS: m.DurationMS, TranscriptSegments: len(m.Transcript), BoardSnapshots: len(m.Boards), Slides: m.Slides, Warnings: m.Warnings, Directory: dir}
 }
 
 type Chunk struct {
-	ID         string    `json:"id"`
-	StartMS    int64     `json:"start_ms"`
-	EndMS      int64     `json:"end_ms"`
-	NextMS     *int64    `json:"next_ms,omitempty"`
-	Transcript []Segment `json:"transcript"`
-	Boards     []Board   `json:"boards"`
+	Visuals    []VisualFrame `json:"visuals"`
+	ID         string        `json:"id"`
+	StartMS    int64         `json:"start_ms"`
+	EndMS      int64         `json:"end_ms"`
+	NextMS     *int64        `json:"next_ms,omitempty"`
+	Transcript []Segment     `json:"transcript"`
+	Boards     []Board       `json:"boards"`
 }
 
 func Content(m Manifest, start, window int64) (Chunk, error) {
@@ -174,7 +190,7 @@ func Content(m Manifest, start, window int64) (Chunk, error) {
 	if end > m.DurationMS {
 		end = m.DurationMS
 	}
-	c := Chunk{ID: m.ID, StartMS: start, EndMS: end, Transcript: []Segment{}, Boards: []Board{}}
+	c := Chunk{ID: m.ID, StartMS: start, EndMS: end, Transcript: []Segment{}, Boards: []Board{}, Visuals: []VisualFrame{}}
 	for _, s := range m.Transcript {
 		if s.EndMS >= start && s.StartMS <= end {
 			c.Transcript = append(c.Transcript, s)
@@ -183,6 +199,11 @@ func Content(m Manifest, start, window int64) (Chunk, error) {
 	for _, b := range m.Boards {
 		if b.TimeMS >= start && b.TimeMS <= end {
 			c.Boards = append(c.Boards, b)
+		}
+	}
+	for _, v := range m.Visuals {
+		if v.TimeMS >= start && v.TimeMS <= end {
+			c.Visuals = append(c.Visuals, v)
 		}
 	}
 	if end < m.DurationMS {

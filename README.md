@@ -11,7 +11,7 @@ Local-first Go CLI and Model Context Protocol (MCP) server that extracts time-al
 - Import Adobe Connect recording ZIP or authorized HTTPS archive download link.
 - Reconstruct cameraVoip/voip audio on the recording timeline using FFmpeg.
 - Recover supported XML whiteboard text, lines, rectangles and pen strokes as SVG and PNG snapshots. PNG contains strokes; typed text is available separately and in SVG.
-- List original PDF/Office assets and extract PPTX/DOCX text; PDF text requires optional pdftotext. Shared-document references are identified when source bytes are absent; screen-share video and arbitrary slide annotations are not yet reconstructed.
+- List original PDF/Office assets and extract PPTX/DOCX text; PDF text requires optional pdftotext. Shared-document references are identified when source bytes are absent; decodable screen-share media yields time-stamped keyframes; arbitrary slide annotations in absent source media are not reconstructed.
 - Optional local Persian or multilingual speech recognition using faster-whisper.
 - Timestamped JSON content windows, whiteboard images and exam-note instructions over MCP stdio.
 - CLI works independently of the IDE; the AI client is needed to compose notes.
@@ -77,6 +77,7 @@ In the agent, ask:
 | get_status | Polls job; partial indicates missing transcript, not successful full analysis. |
 | get_lecture_content | Retrieves bounded chronological content windows, following next_ms. |
 | get_whiteboard | Returns a reconstructed board PNG and typed text. |
+| get_visual | Reads timestamped screen share frame for vision-capable agents. |
 | get_slide | Reads slide metadata and extracted text (when available). |
 | get_exam_note_template | Returns a consistent note-writing and provenance standard. |
 
@@ -85,6 +86,14 @@ The AI host receives requested transcript/board evidence. That host's model usag
 ## Output standard
 
 Professor explanation; board and slides; explicitly stated exam emphasis; professor examples with worked solutions; assigned exercises with verified answers; separate AI supplemental explanations; quick exam review. Number sections and cite timestamps. Flag missing evidence instead of inventing it.
+
+### Screen share
+
+The tool detects archived screen-share stream events and extracts sampled PNG frames (scene changes and periodic samples). If the archive lacks decodable screen media, you can supply an authorized local MP4 or other supported video export:
+
+    lecture-mcp prepare --input recording.zip --screen-video screen-recording.mp4 --screen-start-ms 0
+
+The MCP prepare tool accepts equivalent screen_video and screen_start_ms parameters. Use the actual recording timeline offset, not a guessed alignment. Frames are sampled evidence; short changes may be missed. Vision-capable AI clients can retrieve them via get_visual. If the visual source is absent or not decodable, warnings state the gap rather than hallucinating screen material.
 
 ## Architecture
 

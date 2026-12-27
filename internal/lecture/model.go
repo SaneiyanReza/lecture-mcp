@@ -18,6 +18,12 @@ type Board struct {
 	Text   []string `json:"text,omitempty"`
 	Image  string   `json:"image,omitempty"`
 }
+type VisualFrame struct {
+	Index  int    `json:"index"`
+	TimeMS int64  `json:"time_ms"`
+	Source string `json:"source"`
+	Image  string `json:"image"`
+}
 type Slide struct {
 	Source   string `json:"source,omitempty"`
 	StartMS  int64  `json:"start_ms,omitempty"`
@@ -26,17 +32,20 @@ type Slide struct {
 	Path     string `json:"path"`
 }
 type Manifest struct {
-	ID         string    `json:"id"`
-	Provider   string    `json:"provider"`
-	Title      string    `json:"title"`
-	DurationMS int64     `json:"duration_ms"`
-	Transcript []Segment `json:"transcript"`
-	Boards     []Board   `json:"boards"`
-	Slides     []Slide   `json:"slides"`
-	Warnings   []string  `json:"warnings"`
-	Audio      string    `json:"audio,omitempty"`
+	Visuals    []VisualFrame `json:"visuals"`
+	ID         string        `json:"id"`
+	Provider   string        `json:"provider"`
+	Title      string        `json:"title"`
+	DurationMS int64         `json:"duration_ms"`
+	Transcript []Segment     `json:"transcript"`
+	Boards     []Board       `json:"boards"`
+	Slides     []Slide       `json:"slides"`
+	Warnings   []string      `json:"warnings"`
+	Audio      string        `json:"audio,omitempty"`
 }
 type Options struct {
+	ScreenVideo    string
+	ScreenStartMS  int64
 	Input          string
 	ID             string
 	Title          string

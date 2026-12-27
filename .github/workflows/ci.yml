@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python -m pip install "numpy>=1.26,<3"
+      - run: python scripts/test_pcm.py
       - run: go test ./...
       - run: go vet ./...
       - run: go build -o lecture-mcp${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/lecture-mcp

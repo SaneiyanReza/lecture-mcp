@@ -54,6 +54,8 @@ func run(ctx context.Context, args []string) error {
 		root := f.String("data-dir", lecture.DefaultRoot(), "private data directory")
 		var o lecture.Options
 		f.StringVar(&o.Input, "input", "", "authorized recording link or ZIP")
+		f.StringVar(&o.ScreenVideo, "screen-video", "", "optional authorized local video of the recorded screen")
+		f.Int64Var(&o.ScreenStartMS, "screen-start-ms", 0, "screen video start offset in lecture milliseconds")
 		f.StringVar(&o.Title, "title", "", "lecture title")
 		f.StringVar(&o.Language, "language", "auto", "Whisper language, e.g. fa")
 		f.StringVar(&o.Model, "model", "small", "Whisper model")
