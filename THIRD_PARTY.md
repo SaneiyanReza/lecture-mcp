@@ -8,3 +8,8 @@ External programs/models are installed by the user or on first run:
 - [faster-whisper](https://github.com/SYSTRAN/faster-whisper): open-source speech recognition adapter; dependencies and model weights have separate licenses. Not bundled.
 
 Adobe Connect is a product of Adobe. LectureMCP is independent and not affiliated with Adobe, Cursor, Anthropic, or any university. The archive download pattern is based on [Adobe documentation](https://helpx.adobe.com/adobe-connect/kb/troubleshoot-recording-issues.html). No third-party Adobe downloader source code is incorporated.
+
+
+## Optional independently configured ASR executable
+
+The MIT LectureMCP core provides an engine-agnostic local file protocol and does not include TinyASR code, weights, or binary. TinyASR is GPL-3.0-or-later. Operators must obtain and use separately installed executables according to their respective licenses. This design does not by itself establish the licensing treatment of a particular combined distribution; review before packaging or publishing.

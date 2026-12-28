@@ -104,7 +104,7 @@ type StageProgress struct {
 func writeStage(dir, stage string, total int64) {
 	b, _ := json.Marshal(StageProgress{Stage: stage, ExpectedBytes: total})
 	// Best effort: progress is informational, never corrupt actual evidence.
-	_ = os.WriteFile(filepath.Join(dir, "job-progress.json"), b, 0600)
+	_ = writePrivateAtomic(filepath.Join(dir, "job-progress.json"), b)
 }
 func ReadStage(dir string) (StageProgress, error) {
 	var p StageProgress
@@ -134,10 +134,15 @@ func LoadEvidenceManifest(dir string) (Manifest, error) {
 		return m, nil
 	}
 	m.TranscriptState = "unavailable"
-	b, e := os.ReadFile(filepath.Join(dir, "transcript.partial.json"))
+	p := filepath.Join(dir, "transcript.partial.json")
+	info, statErr := os.Stat(p)
+	if statErr != nil || !info.Mode().IsRegular() || info.Size() > 64<<20 {
+		return m, nil
+	}
+	b, e := os.ReadFile(p)
 	if e == nil {
 		var segments []Segment
-		if json.Unmarshal(b, &segments) == nil && len(segments) > 0 {
+		if json.Unmarshal(b, &segments) == nil && len(segments) > 0 && validateSegments(segments, m.DurationMS) == nil {
 			m.Transcript = segments
 			m.TranscriptState = "partial"
 		}

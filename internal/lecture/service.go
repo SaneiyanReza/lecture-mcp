@@ -38,6 +38,19 @@ func Dir(root, id string) (string, error) {
 }
 func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	var m Manifest
+	focus, e := AudioFocus(o.AudioFocus)
+	if e != nil {
+		return m, e
+	}
+	checkEngine := o.ASR.ExplicitPolicy(o.Language)
+	engine := ""
+	if !o.SkipTranscript {
+		engine, e = o.ASR.Select(o.Language)
+		if e != nil {
+			return m, e
+		}
+		o.ASR.Engine = engine
+	}
 	if o.Input == "" {
 		return m, errors.New("input is required")
 	}
@@ -51,6 +64,15 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 			return m, e
 		}
 		if ok {
+			if !o.SkipTranscript && checkEngine && len(cached.Transcript) > 0 && cached.EvidenceEngine() != engine {
+				return m, fmt.Errorf("cached transcript uses %s; transcribe the existing lecture with requested engine", cached.EvidenceEngine())
+			}
+			if !o.SkipTranscript && len(cached.Transcript) > 0 && o.AudioFocus != "" {
+				old, _ := AudioFocus(cached.TranscriptFocus)
+				if focus != old {
+					return m, fmt.Errorf("cached transcript uses %s; use transcribe with requested audio focus", old)
+				}
+			}
 			if !o.SkipTranscript && len(cached.Transcript) == 0 && cached.Audio != "" {
 				return TranscribeExisting(ctx, root, cached.ID, o)
 			}
@@ -70,6 +92,12 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	if e = os.Mkdir(dir, 0700); e != nil {
 		return m, e
 	}
+	complete := false
+	defer func() {
+		if !complete {
+			writeStage(dir, "failed", 0)
+		}
+	}()
 	m = Manifest{ID: o.ID, SourceFingerprint: key, Provider: "adobe-connect", Title: o.Title, Transcript: []Segment{}, Boards: []Board{}, Visuals: []VisualFrame{}, Slides: []Slide{}, Warnings: []string{}}
 	if m.Title == "" {
 		m.Title = "Untitled lecture"
@@ -121,6 +149,8 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	if len(m.Slides) == 0 {
 		m.Warnings = append(m.Warnings, "No standalone PDF/Office slides or shared-document references detected.")
 	}
+	ss, _ := streams(files)
+	m.Speakers = summarizeSpeakers(ss)
 	writeStage(dir, "extracting_audio", 0)
 	audio, dur, w, e := mixAudio(ctx, o.FFmpeg, files, dir)
 	if e != nil {
@@ -149,6 +179,14 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	if len(m.Visuals) == 0 {
 		m.Warnings = append(m.Warnings, "No decodable shared-screen frame evidence. Supply an authorized screen recording or original slide files when necessary.")
 	}
+	// Lock before the manifest becomes visible to a different process that may attempt ASR.
+	if !o.SkipTranscript && audio != "" {
+		unlock, err := acquireTranscriptionLock(dir)
+		if err != nil {
+			return m, err
+		}
+		defer unlock()
+	}
 	// Preserve the extracted evidence even if speech recognition is unavailable.
 	if e = SaveManifest(dir, m); e != nil {
 		return m, e
@@ -158,7 +196,12 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	}
 	if !o.SkipTranscript && audio != "" {
 		writeStage(dir, "transcribing", 0)
-		segs, err := transcribe(ctx, dir, audio, o)
+		m.TranscriptFocus = focus
+		m.TranscriptEngine = engine
+		if e = SaveManifest(dir, m); e != nil {
+			return m, e
+		}
+		segs, err := transcribeFocused(ctx, dir, &m, o)
 		if err != nil {
 			m.Warnings = append(m.Warnings, err.Error())
 		} else {
@@ -179,21 +222,25 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 	} else {
 		writeStage(dir, "partial", 0)
 	}
+	complete = true
 	return m, nil
 }
 
 type Summary struct {
-	AudioAvailable     bool     `json:"audio_available"`
-	TranscriptState    string   `json:"transcript_state"`
-	ScreenSnapshots    int      `json:"screen_snapshots"`
-	ID                 string   `json:"id"`
-	Title              string   `json:"title"`
-	DurationMS         int64    `json:"duration_ms"`
-	TranscriptSegments int      `json:"transcript_segments"`
-	BoardSnapshots     int      `json:"board_snapshots"`
-	Slides             []Slide  `json:"slides"`
-	Warnings           []string `json:"warnings"`
-	Directory          string   `json:"directory"`
+	TranscriptEngine   string           `json:"transcript_engine,omitempty"`
+	Speakers           []SpeakerSummary `json:"speakers,omitempty"`
+	TranscriptFocus    string           `json:"transcript_focus,omitempty"`
+	AudioAvailable     bool             `json:"audio_available"`
+	TranscriptState    string           `json:"transcript_state"`
+	ScreenSnapshots    int              `json:"screen_snapshots"`
+	ID                 string           `json:"id"`
+	Title              string           `json:"title"`
+	DurationMS         int64            `json:"duration_ms"`
+	TranscriptSegments int              `json:"transcript_segments"`
+	BoardSnapshots     int              `json:"board_snapshots"`
+	Slides             []Slide          `json:"slides"`
+	Warnings           []string         `json:"warnings"`
+	Directory          string           `json:"directory"`
 }
 
 func Describe(root string, m Manifest) Summary {
@@ -206,10 +253,13 @@ func Describe(root string, m Manifest) Summary {
 			state = "unavailable"
 		}
 	}
-	return Summary{AudioAvailable: m.Audio != "", TranscriptState: state, ScreenSnapshots: len(m.Visuals), ID: m.ID, Title: m.Title, DurationMS: m.DurationMS, TranscriptSegments: len(m.Transcript), BoardSnapshots: len(m.Boards), Slides: m.Slides, Warnings: m.Warnings, Directory: dir}
+	focus, _ := AudioFocus(m.TranscriptFocus)
+	return Summary{TranscriptEngine: m.EvidenceEngine(), Speakers: m.Speakers, TranscriptFocus: focus, AudioAvailable: m.Audio != "", TranscriptState: state, ScreenSnapshots: len(m.Visuals), ID: m.ID, Title: m.Title, DurationMS: m.DurationMS, TranscriptSegments: len(m.Transcript), BoardSnapshots: len(m.Boards), Slides: m.Slides, Warnings: m.Warnings, Directory: dir}
 }
 
 type Chunk struct {
+	TranscriptEngine           string        `json:"transcript_engine,omitempty"`
+	TranscriptFocus            string        `json:"transcript_focus"`
 	TranscriptState            string        `json:"transcript_state"`
 	TranscriptAvailableUntilMS int64         `json:"transcript_available_until_ms"`
 	Visuals                    []VisualFrame `json:"visuals"`
@@ -230,6 +280,8 @@ func Content(m Manifest, start, window int64) (Chunk, error) {
 		end = m.DurationMS
 	}
 	c := Chunk{ID: m.ID, StartMS: start, EndMS: end, Transcript: []Segment{}, Boards: []Board{}, Visuals: []VisualFrame{}}
+	c.TranscriptEngine = m.EvidenceEngine()
+	c.TranscriptFocus, _ = AudioFocus(m.TranscriptFocus)
 	c.TranscriptState = m.TranscriptState
 	if c.TranscriptState == "" {
 		if len(m.Transcript) > 0 {
@@ -272,15 +324,58 @@ func TranscribeExisting(ctx context.Context, root, id string, o Options) (Manife
 	if e != nil {
 		return m, e
 	}
-	writeStage(dir, "transcribing", 0)
-	seg, e := transcribe(ctx, dir, m.Audio, o)
+	unlock, e := acquireTranscriptionLock(dir)
 	if e != nil {
 		return m, e
 	}
+	defer unlock()
+	// Reload after acquiring: another process may have completed ASR since the first read.
+	m, e = LoadManifest(dir)
+	if e != nil {
+		return m, e
+	}
+	engine, e := o.ASR.Select(o.Language)
+	if e != nil {
+		return m, e
+	}
+	o.ASR.Engine = engine
+	focus, e := AudioFocus(o.AudioFocus)
+	if e != nil {
+		return m, e
+	}
+	if o.AudioFocus == "" && m.TranscriptFocus != "" {
+		focus, _ = AudioFocus(m.TranscriptFocus)
+		o.AudioFocus = focus
+	}
+	// Do not relabel a previous successful transcript when a new attempt fails.
+	if len(m.Transcript) == 0 {
+		_ = os.Remove(filepath.Join(dir, "transcript.partial.json"))
+		m.TranscriptFocus = focus
+		m.TranscriptEngine = engine
+		if e = SaveManifest(dir, m); e != nil {
+			return m, e
+		}
+	}
+	writeStage(dir, "transcribing", 0)
+	finished := false
+	defer func() {
+		if !finished {
+			writeStage(dir, "transcription_failed", 0)
+		}
+	}()
+	seg, e := transcribeFocused(ctx, dir, &m, o)
+	if e != nil {
+		return m, e
+	}
+	if len(seg) == 0 && len(m.Transcript) > 0 {
+		return m, fmt.Errorf("new transcription found no speech; previous transcript retained")
+	}
 	m.Transcript = seg
+	m.TranscriptEngine = engine
+	m.TranscriptFocus = focus
 	var warnings []string
 	for _, w := range m.Warnings {
-		if !strings.HasPrefix(w, "Transcript missing") && !strings.HasPrefix(w, "Transcription explicitly") && !strings.HasPrefix(w, "local transcription failed") && !strings.Contains(w, "uv is required") {
+		if !strings.HasPrefix(w, "Transcript missing") && !strings.HasPrefix(w, "Transcription explicitly") && !strings.Contains(w, "transcription failed") && !strings.Contains(w, "uv is required") {
 			warnings = append(warnings, w)
 		}
 	}
@@ -288,10 +383,14 @@ func TranscribeExisting(ctx context.Context, root, id string, o Options) (Manife
 	if len(seg) == 0 {
 		m.Warnings = append(m.Warnings, "No speech recognized.")
 	}
+	if e = SaveManifest(dir, m); e != nil {
+		return m, e
+	}
 	if len(seg) > 0 {
 		writeStage(dir, "complete", 0)
 	} else {
 		writeStage(dir, "partial", 0)
 	}
-	return m, SaveManifest(dir, m)
+	finished = true
+	return m, nil
 }

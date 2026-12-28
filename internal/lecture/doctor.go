@@ -29,3 +29,24 @@ func CheckSetup(ffmpeg, uv, model string) map[string]any {
 	}
 	return result
 }
+
+// CheckASRSetup is offline and never executes an operator-provided binary.
+func CheckASRSetup(c ASRConfig, language string) map[string]any {
+	result := map[string]any{"configured_engine": c.Engine, "language": language, "runner_executed": false}
+	engine, e := c.Select(language)
+	if e != nil {
+		result["status"] = e.Error()
+		return result
+	}
+	result["selected_engine"] = engine
+	if engine == "external" {
+		if _, e = c.executable(); e != nil {
+			result["status"] = e.Error()
+		} else {
+			result["status"] = "local external executable/model path present; runtime not tested"
+		}
+	} else {
+		result["status"] = "Whisper; see uv/model status"
+	}
+	return result
+}

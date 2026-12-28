@@ -1,0 +1,176 @@
+package lecture
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Use the test binary as a tiny cross-platform fake executable. The production server
+// never runs this entry point; it exercises argument parsing without shell/powershell dependencies.
+func TestMain(m *testing.M) {
+	if len(os.Args) < 2 || os.Args[1] != "--input" {
+		os.Exit(m.Run())
+	}
+	fs := flag.NewFlagSet("fake-external", flag.ContinueOnError)
+	input := fs.String("input", "", "")
+	output := fs.String("output", "", "")
+	lang := fs.String("language", "", "")
+	partial := fs.String("partial-path", "", "")
+	progress := fs.String("progress-path", "", "")
+	model := fs.String("model", "", "")
+	if e := fs.Parse(os.Args[1:]); e != nil || !filepath.IsAbs(*input) || !filepath.IsAbs(*output) || !filepath.IsAbs(*partial) || !filepath.IsAbs(*progress) || *lang != "fa" || !filepath.IsAbs(*model) {
+		os.Exit(3)
+	}
+	if _, e := os.Stat(*input); e != nil {
+		os.Exit(4)
+	}
+	modeBytes, _ := os.ReadFile(filepath.Join(*model, "fixture-mode"))
+	mode := string(modeBytes)
+	if os.Getenv("LECTURE_MCP_TEST_SECRET") != "" {
+		os.Exit(9)
+	}
+	if mode == "fail" {
+		os.Exit(5)
+	}
+	end := int64(900)
+	if mode == "bad-timestamp" {
+		end = 999999
+	}
+	b, _ := json.Marshal([]Segment{{StartMS: 10, EndMS: end, Text: "synthetic external transcript"}})
+	if e := os.WriteFile(*output, b, 0600); e != nil {
+		os.Exit(6)
+	}
+	if e := os.WriteFile(*partial, b, 0600); e != nil {
+		os.Exit(7)
+	}
+	if e := os.WriteFile(*progress, []byte(`{"segments":1,"last_end_ms":900}`), 0600); e != nil {
+		os.Exit(8)
+	}
+	os.Exit(0)
+}
+
+func TestASREngineSelection(t *testing.T) {
+	exe, e := os.Executable()
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, tc := range []struct {
+		config     ASRConfig
+		lang, want string
+	}{
+		{ASRConfig{}, "fa", "whisper"},
+		{ASRConfig{Runner: exe}, "fa", "external"},
+		{ASRConfig{Runner: exe}, "fa-IR", "external"},
+		{ASRConfig{Runner: exe}, "en", "whisper"},
+		{ASRConfig{Runner: exe}, "auto", "whisper"},
+		{ASRConfig{Engine: "whisper", Runner: exe}, "fa", "whisper"},
+		{ASRConfig{Engine: "external", Runner: exe}, "en", "external"},
+	} {
+		got, e := tc.config.Select(tc.lang)
+		if e != nil || got != tc.want {
+			t.Fatalf("select(%+v,%s): %s %v", tc.config, tc.lang, got, e)
+		}
+	}
+	for _, cfg := range []ASRConfig{{Engine: "external"}, {Engine: "external", Runner: "relative"}, {Engine: "bogus"}, {Engine: "external", Runner: exe, Model: "relative"}} {
+		if _, e := cfg.Select("fa"); e == nil {
+			t.Fatalf("accepted config %+v", cfg)
+		}
+	}
+}
+
+func setupExternal(t *testing.T) (string, string, string, ASRConfig) {
+	t.Helper()
+	root := t.TempDir()
+	id := strings.Repeat("e", 24)
+	dir, _ := Dir(root, id)
+	if e := os.Mkdir(dir, 0700); e != nil {
+		t.Fatal(e)
+	}
+	pcm := make([]byte, 32000)
+	if e := os.WriteFile(filepath.Join(dir, "lecture.wav"), append(wavHeader(uint32(len(pcm))), pcm...), 0600); e != nil {
+		t.Fatal(e)
+	}
+	exe, e := os.Executable()
+	if e != nil {
+		t.Fatal(e)
+	}
+	model := t.TempDir()
+	return root, id, dir, ASRConfig{Engine: "auto", Runner: exe, Model: model}
+}
+func TestExternalASRCompleteWithoutUV(t *testing.T) {
+	root, id, dir, cfg := setupExternal(t)
+	if e := SaveManifest(dir, Manifest{ID: id, Audio: "lecture.wav", DurationMS: 1000}); e != nil {
+		t.Fatal(e)
+	}
+	t.Setenv("LECTURE_MCP_TEST_SECRET", "synthetic-secret")
+	m, e := TranscribeExisting(context.Background(), root, id, Options{ASR: cfg, Language: "fa", Transcriber: "nonexistent-uv"})
+	if e != nil || m.TranscriptEngine != "external" || len(m.Transcript) != 1 {
+		t.Fatalf("external result %+v %v", m, e)
+	}
+	chunk, e := Content(m, 0, 1000)
+	if e != nil || chunk.TranscriptEngine != "external" || len(chunk.Transcript) != 1 {
+		t.Fatalf("chunk %+v %v", chunk, e)
+	}
+	if Describe(root, m).TranscriptEngine != "external" {
+		t.Fatal("summary engine missing")
+	}
+}
+func TestExternalASRInvalidResultRetainsWhisper(t *testing.T) {
+	root, id, dir, cfg := setupExternal(t)
+	old := Manifest{ID: id, Audio: "lecture.wav", DurationMS: 1000, TranscriptEngine: "whisper", Transcript: []Segment{{0, 700, "old"}}}
+	if e := SaveManifest(dir, old); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(cfg.Model, "fixture-mode"), []byte("bad-timestamp"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := TranscribeExisting(context.Background(), root, id, Options{ASR: cfg, Language: "fa"}); e == nil || !strings.Contains(e.Error(), "invalid") {
+		t.Fatalf("unexpected result %v", e)
+	}
+	read, e := LoadManifest(dir)
+	if e != nil || read.TranscriptEngine != "whisper" || len(read.Transcript) != 1 || read.Transcript[0].Text != "old" {
+		t.Fatalf("previous transcript lost %+v %v", read, e)
+	}
+}
+func TestCacheDoesNotSilentlyReuseDifferentASREngine(t *testing.T) {
+	root := t.TempDir()
+	p := zipFixture(t, map[string]string{"ftcontent1.xml": "<root/>"})
+	m, e := Prepare(context.Background(), root, Options{Input: p, SkipTranscript: true})
+	if e != nil {
+		t.Fatal(e)
+	}
+	m.Transcript = []Segment{{0, 1, "prior"}}
+	m.TranscriptEngine = "whisper"
+	dir, _ := Dir(root, m.ID)
+	if e = SaveManifest(dir, m); e != nil {
+		t.Fatal(e)
+	}
+	exe, e := os.Executable()
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = Prepare(context.Background(), root, Options{Input: p, Language: "fa", ASR: ASRConfig{Runner: exe}}); e == nil || !strings.Contains(e.Error(), "cached transcript uses whisper") {
+		t.Fatalf("unexpected cache result: %v", e)
+	}
+}
+func TestWaveDurationAndSegments(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "one.wav")
+	pcm := make([]byte, 32000)
+	if e := os.WriteFile(p, append(wavHeader(uint32(len(pcm))), pcm...), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if dur, e := waveDurationMS(p); e != nil || dur != 1000 {
+		t.Fatalf("duration %d %v", dur, e)
+	}
+	for i, segs := range [][]Segment{{{0, 1001, "x"}}, {{12, 12, "x"}}, {{0, 10, " "}}, {{20, 30, "a"}, {10, 40, "b"}}} {
+		if e := validateSegments(segs, 1000); e == nil {
+			t.Fatal(fmt.Sprintf("accepted invalid case %d", i))
+		}
+	}
+}

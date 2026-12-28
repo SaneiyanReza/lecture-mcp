@@ -34,18 +34,26 @@ def choose_device():
         print("CUDA runtime unavailable; using CPU:", str(err), file=sys.stderr)
         return "cpu"
 
+def write_json_atomic(path, value):
+    temp = path + ".tmp"
+    with open(temp, "w", encoding="utf-8") as f:
+        json.dump(value, f, ensure_ascii=False)
+    os.replace(temp, path)
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("audio")
     parser.add_argument("output")
     parser.add_argument("language")
     parser.add_argument("model")
+    parser.add_argument("--partial-path")
+    parser.add_argument("--progress-path")
     args = parser.parse_args()
     device = choose_device()
     compute = os.environ.get("LECTURE_MCP_WHISPER_COMPUTE_TYPE", "int8" if device == "cpu" else "int8_float16")
     print("ASR device:", device, "compute type:", compute, file=sys.stderr)
-    with open(args.output + ".progress", "w", encoding="utf-8") as progress:
-        json.dump({"segments": 0, "last_end_ms": 0}, progress)
+    progress_path = args.progress_path or args.output + ".progress"
+    write_json_atomic(progress_path, {"segments": 0, "last_end_ms": 0})
     from faster_whisper import WhisperModel
     samples = load_pcm(args.audio)
     model = WhisperModel(args.model, device=device, compute_type=compute)
@@ -55,12 +63,10 @@ def main():
     )
     duration_ms = round(len(samples) / 16)
     result = []
-    partial_path = os.path.splitext(args.output)[0] + ".partial.json"
+    partial_path = args.partial_path or os.path.splitext(args.output)[0] + ".partial.json"
     def checkpoint():
-        tmp_partial = partial_path + ".tmp"
-        with open(tmp_partial, "w", encoding="utf-8") as f:
-            json.dump(result, f, ensure_ascii=False)
-        os.replace(tmp_partial, partial_path)
+        write_json_atomic(partial_path, result)
+        write_json_atomic(progress_path, {"segments": len(result), "last_end_ms": result[-1]["end_ms"] if result else 0})
     checkpoint()
     for s in segments:
         if not s.text.strip():
@@ -72,8 +78,8 @@ def main():
         result.append({"start_ms": start_ms, "end_ms": end_ms, "text": s.text.strip()})
         if len(result) % 25 == 0:
             checkpoint()
-            with open(args.output + ".progress", "w", encoding="utf-8") as progress:
-                json.dump({"segments": len(result), "last_end_ms": result[-1]["end_ms"]}, progress)
+
+    checkpoint()
     tmp = args.output + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)

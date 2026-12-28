@@ -17,8 +17,10 @@ const sampleRate = 16000
 const maxDurationMS int64 = 12 * 60 * 60 * 1000
 
 type audioStream struct {
-	Path  string
-	Start int64
+	Path      string
+	Start     int64
+	Publisher string
+	Role      string
 }
 
 func streams(files []string) ([]audioStream, int64) {
@@ -37,11 +39,19 @@ func streams(files []string) ([]audioStream, int64) {
 		r, e := parseXML(main)
 		if e == nil {
 			seen := map[string]bool{}
+			roles := map[string]string{}
 			r.walk("Message", func(m *node) {
 				t := m.millis()
 				if t > dur {
 					dur = t
 				}
+				// Capture only numeric publisher IDs and recognized room roles; never names or logins.
+				m.walk("Object", func(o *node) {
+					id, role := o.field("id"), strings.ToLower(o.field("role"))
+					if speakerIDPattern.MatchString(id) && (role == "owner" || role == "host" || role == "presenter" || role == "viewer" || role == "participant") {
+						roles[id] = role
+					}
+				})
 				if m.child("String").value() != "streamAdded" {
 					return
 				}
@@ -62,7 +72,11 @@ func streams(files []string) ([]audioStream, int64) {
 					if start < 0 {
 						start = 0
 					}
-					result = append(result, audioStream{p, start})
+					publisher := o.field("streamPublisherID")
+					if !speakerIDPattern.MatchString(publisher) {
+						publisher = ""
+					}
+					result = append(result, audioStream{Path: p, Start: start, Publisher: publisher, Role: roles[publisher]})
 				})
 			})
 		}
@@ -77,7 +91,7 @@ func streams(files []string) ([]audioStream, int64) {
 			}
 		}
 		if len(candidates) == 1 {
-			result = append(result, audioStream{candidates[0], 0})
+			result = append(result, audioStream{Path: candidates[0]})
 		}
 	}
 	sort.SliceStable(result, func(i, j int) bool { return result[i].Start < result[j].Start })
@@ -85,6 +99,10 @@ func streams(files []string) ([]audioStream, int64) {
 }
 func mixAudio(ctx context.Context, ffmpeg string, files []string, dir string) (string, int64, []string, error) {
 	ss, dur := streams(files)
+	return mixSelectedAudio(ctx, ffmpeg, ss, dur, dir, "lecture.wav")
+}
+
+func mixSelectedAudio(ctx context.Context, ffmpeg string, ss []audioStream, dur int64, dir, name string) (string, int64, []string, error) {
 	if len(ss) == 0 {
 		return "", dur, []string{"No timed audio streams recognized."}, nil
 	}
@@ -98,12 +116,18 @@ func mixAudio(ctx context.Context, ffmpeg string, files []string, dir string) (s
 	if e != nil {
 		return "", dur, []string{"FFmpeg unavailable: audio and transcript not extracted."}, nil
 	}
-	output := filepath.Join(dir, "lecture.wav")
+	output := filepath.Join(dir, name)
 	f, e := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 	if e != nil {
 		return "", 0, nil, e
 	}
-	defer f.Close()
+	keep := false
+	defer func() {
+		f.Close()
+		if !keep {
+			_ = os.Remove(output)
+		}
+	}()
 	if e = f.Truncate(44 + dur*sampleRate*2/1000); e != nil {
 		return "", 0, nil, e
 	}
@@ -161,7 +185,8 @@ func mixAudio(ctx context.Context, ffmpeg string, files []string, dir string) (s
 		return "", dur, nil, e
 	}
 	warnings := []string{fmt.Sprintf("Audio alignment reconstructed from stream events: %d decoded, %d unavailable/no audio. Verify uncertain timestamps.", success, failed)}
-	return "lecture.wav", dataLen * 1000 / (sampleRate * 2), warnings, nil
+	keep = true
+	return name, dataLen * 1000 / (sampleRate * 2), warnings, nil
 }
 func overlay(f *os.File, in io.Reader, offset, limit int64) (int64, error) {
 	buffer := make([]byte, 32768)

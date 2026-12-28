@@ -2,6 +2,21 @@
 
 ## Unreleased / MVP
 
+- Operator-configured external ASR file protocol, optional Persian auto-selection, transcript engine provenance and explicit replacement protection.
+- Validate external timestamps against canonical PCM and isolate executable configuration from MCP requests. Existing Whisper workflow remains available.
+
+- Export original moving archived screen-share tracks as time-aligned MP4 when available, with explicit screen/preview/auto modes and black gaps.
+- Atomic manifest/progress writes, transcription lock acquired before focus changes, isolated ASR attempts and previous-result preservation on failure.
+- Regression tests for overlapping screen streams, frame motion, recovery and adapter checkpoints.
+
+- Reconstructed sampled-evidence MP4 preview, with honest missing-asset and rendering limitations.
+- Recognize template/login HTML and common HTTP failures; test authorized ZIP and redirects using synthetic TLS fixtures.
+- SOCKS model-download configuration support while keeping verified local model workflow offline.
+
+- Optional microphone focus by anonymous archive publisher ID or room role; preserve original mixed audio and disclose attribution limits.
+- Export MP3/WAV on demand without transcription, via CLI and MCP.
+- Document Codex MCP configuration and adapt evidence-based output to presentation requests.
+
 - One-link workflow with session-free recording fingerprints, local cache reuse, stage progress and partial transcript evidence.
 - Resume transcription by the existing lecture ID; reuse a local model and auto-select GPU only if compatible libraries are present.
 - Added a prerequisite doctor command and MCP server instructions for the exam-note workflow.

@@ -32,20 +32,25 @@ type Slide struct {
 	Path     string `json:"path"`
 }
 type Manifest struct {
-	SourceFingerprint string        `json:"source_fingerprint,omitempty"`
-	TranscriptState   string        `json:"transcript_state,omitempty"`
-	Visuals           []VisualFrame `json:"visuals"`
-	ID                string        `json:"id"`
-	Provider          string        `json:"provider"`
-	Title             string        `json:"title"`
-	DurationMS        int64         `json:"duration_ms"`
-	Transcript        []Segment     `json:"transcript"`
-	Boards            []Board       `json:"boards"`
-	Slides            []Slide       `json:"slides"`
-	Warnings          []string      `json:"warnings"`
-	Audio             string        `json:"audio,omitempty"`
+	Speakers          []SpeakerSummary `json:"speakers,omitempty"`
+	TranscriptEngine  string           `json:"transcript_engine,omitempty"`
+	TranscriptFocus   string           `json:"transcript_focus,omitempty"`
+	SourceFingerprint string           `json:"source_fingerprint,omitempty"`
+	TranscriptState   string           `json:"transcript_state,omitempty"`
+	Visuals           []VisualFrame    `json:"visuals"`
+	ID                string           `json:"id"`
+	Provider          string           `json:"provider"`
+	Title             string           `json:"title"`
+	DurationMS        int64            `json:"duration_ms"`
+	Transcript        []Segment        `json:"transcript"`
+	Boards            []Board          `json:"boards"`
+	Slides            []Slide          `json:"slides"`
+	Warnings          []string         `json:"warnings"`
+	Audio             string           `json:"audio,omitempty"`
 }
 type Options struct {
+	ASR            ASRConfig
+	AudioFocus     string
 	ForceRefresh   bool
 	ScreenVideo    string
 	ScreenStartMS  int64
@@ -65,7 +70,26 @@ func SaveManifest(dir string, m Manifest) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0600)
+	return writePrivateAtomic(filepath.Join(dir, "manifest.json"), data)
+}
+
+// Write a complete private file before replacing its previous version; status readers
+// see the old or new JSON rather than a truncated in-place write.
+func writePrivateAtomic(path string, data []byte) error {
+	f, e := os.CreateTemp(filepath.Dir(path), ".write-*.tmp")
+	if e != nil {
+		return e
+	}
+	name := f.Name()
+	defer os.Remove(name)
+	if _, e = f.Write(data); e != nil {
+		_ = f.Close()
+		return e
+	}
+	if e = f.Close(); e != nil {
+		return e
+	}
+	return os.Rename(name, path)
 }
 func LoadManifest(dir string) (Manifest, error) {
 	var m Manifest

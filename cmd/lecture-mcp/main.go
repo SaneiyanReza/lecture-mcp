@@ -26,6 +26,29 @@ func printJSON(v any) error {
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
 }
+func asrFlags(f *flag.FlagSet, c *lecture.ASRConfig) {
+	f.StringVar(&c.Engine, "asr-engine", "auto", "auto (external for explicit Persian if configured), whisper, or external")
+	f.StringVar(&c.Runner, "asr-runner", "", "absolute path to an independently installed local ASR runner")
+	f.StringVar(&c.Model, "asr-model", "", "absolute local model path for the external runner (operator configuration)")
+}
+func respectExplicitWhisperModel(f *flag.FlagSet, c *lecture.ASRConfig) error {
+	explicit := false
+	f.Visit(func(v *flag.Flag) {
+		if v.Name == "model" {
+			explicit = true
+		}
+	})
+	if !explicit {
+		return nil
+	}
+	switch c.Engine {
+	case "", "auto":
+		c.Engine = "whisper"
+	case "external":
+		return fmt.Errorf("--model selects Whisper; use --asr-model for an external runner")
+	}
+	return nil
+}
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return usage()
@@ -42,10 +65,15 @@ func run(ctx context.Context, args []string) error {
 		ff := f.String("ffmpeg", "ffmpeg", "FFmpeg executable")
 		uv := f.String("uv", "uv", "uv executable")
 		model := f.String("model", "small", "model name or local directory")
+		var asr lecture.ASRConfig
+		asrFlags(f, &asr)
+		lang := f.String("language", "fa", "language for ASR setup check")
 		if e := f.Parse(args[1:]); e != nil {
 			return e
 		}
-		return printJSON(lecture.CheckSetup(*ff, *uv, *model))
+		result := lecture.CheckSetup(*ff, *uv, *model)
+		result["asr"] = lecture.CheckASRSetup(asr, *lang)
+		return printJSON(result)
 	case "prompt":
 		fmt.Print(lecture.ExamPrompt)
 		return nil
@@ -55,14 +83,18 @@ func run(ctx context.Context, args []string) error {
 		ff := f.String("ffmpeg", "ffmpeg", "FFmpeg executable")
 		uv := f.String("uv", "uv", "uv executable")
 		model := f.String("model", "small", "default Whisper model name or verified local directory")
+		var asr lecture.ASRConfig
+		asrFlags(f, &asr)
 		if e := f.Parse(args[1:]); e != nil {
 			return e
 		}
-		return serve(ctx, *root, *ff, *uv, *model)
+		return serve(ctx, *root, *ff, *uv, *model, asr)
 	case "prepare":
 		f := flag.NewFlagSet("prepare", flag.ContinueOnError)
 		root := f.String("data-dir", lecture.DefaultRoot(), "private data directory")
 		var o lecture.Options
+		asrFlags(f, &o.ASR)
+		f.StringVar(&o.AudioFocus, "audio-focus", "", "all, hosts, presenters, or speaker:<numeric ID>")
 		f.StringVar(&o.Input, "input", "", "authorized recording link or ZIP")
 		f.BoolVar(&o.ForceRefresh, "force-refresh", false, "ignore cached recording and process again")
 		f.StringVar(&o.ScreenVideo, "screen-video", "", "optional authorized local video of the recorded screen")
@@ -76,6 +108,9 @@ func run(ctx context.Context, args []string) error {
 		if e := f.Parse(args[1:]); e != nil {
 			return e
 		}
+		if e := respectExplicitWhisperModel(f, &o.ASR); e != nil {
+			return e
+		}
 		m, e := lecture.Prepare(ctx, *root, o)
 		if e != nil {
 			return e
@@ -86,10 +121,16 @@ func run(ctx context.Context, args []string) error {
 		root := f.String("data-dir", lecture.DefaultRoot(), "private data directory")
 		id := f.String("id", "", "lecture ID")
 		var o lecture.Options
+		asrFlags(f, &o.ASR)
+		f.StringVar(&o.AudioFocus, "audio-focus", "", "all, hosts, presenters, or speaker:<numeric ID>")
+		f.StringVar(&o.FFmpeg, "ffmpeg", "ffmpeg", "FFmpeg executable")
 		f.StringVar(&o.Language, "language", "auto", "Whisper language")
 		f.StringVar(&o.Model, "model", "small", "Whisper model")
 		f.StringVar(&o.Transcriber, "uv", "uv", "uv executable")
 		if e := f.Parse(args[1:]); e != nil {
+			return e
+		}
+		if e := respectExplicitWhisperModel(f, &o.ASR); e != nil {
 			return e
 		}
 		m, e := lecture.TranscribeExisting(ctx, *root, *id, o)
@@ -97,6 +138,28 @@ func run(ctx context.Context, args []string) error {
 			return e
 		}
 		return printJSON(lecture.Describe(*root, m))
+	case "export":
+		f := flag.NewFlagSet("export", flag.ContinueOnError)
+		root := f.String("data-dir", lecture.DefaultRoot(), "private data directory")
+		id := f.String("id", "", "lecture ID")
+		format := f.String("format", "mp3", "mp3, wav, or mp4")
+		videoMode := f.String("video-mode", "auto", "MP4 mode: auto, screen, or preview")
+		ff := f.String("ffmpeg", "ffmpeg", "FFmpeg executable")
+		if e := f.Parse(args[1:]); e != nil {
+			return e
+		}
+		if *format == "mp4" {
+			out, e := lecture.ExportVideo(ctx, *root, *id, *ff, *videoMode)
+			if e != nil {
+				return e
+			}
+			return printJSON(out)
+		}
+		out, e := lecture.ExportAudio(ctx, *root, *id, *format, *ff)
+		if e != nil {
+			return e
+		}
+		return printJSON(out)
 	case "inspect", "content":
 		f := flag.NewFlagSet(args[0], flag.ContinueOnError)
 		root := f.String("data-dir", lecture.DefaultRoot(), "private data directory")
@@ -127,6 +190,6 @@ func run(ctx context.Context, args []string) error {
 	}
 }
 func usage() error {
-	fmt.Fprintln(os.Stderr, "Usage: lecture-mcp <doctor|prepare|transcribe|inspect|content|prompt|serve|version> [options]")
+	fmt.Fprintln(os.Stderr, "Usage: lecture-mcp <doctor|prepare|transcribe|export|inspect|content|prompt|serve|version> [options]")
 	return errors.New("choose a command (see README)")
 }
