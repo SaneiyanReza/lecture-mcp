@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-beta.1 (candidate)
+## 0.1.0-beta.1 (early beta)
 
 - Windows atomic manifest updates now retry transient file-sharing violations without deleting previous evidence.
 - Portable core packaging with third-party notices, print-only host config, asynchronous media export/cancellation and offline explicit Whisper interpreter setup.

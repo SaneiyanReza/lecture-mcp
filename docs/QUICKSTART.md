@@ -9,7 +9,7 @@ LectureMCP is a local-first extraction engine and MCP server for authorized Adob
 
 ## 2. Get the executable
 
-During private beta, build from the authorized source checkout using Go 1.24.4+:
+Download the appropriate Windows x64 or Linux x64 ZIP and SHA256SUMS.txt from [the first beta release](https://github.com/SaneiyanReza/lecture-mcp/releases/tag/v0.1.0-beta.1). Check its SHA-256 (PowerShell: `Get-FileHash <zip>`; Linux: `sha256sum <zip>`) before extracting. For other platforms or development, build from the source checkout using Go 1.24.4+:
 
 ```sh
 go build -o lecture-mcp ./cmd/lecture-mcp
@@ -22,7 +22,7 @@ go build -o lecture-mcp.exe ./cmd/lecture-mcp
 .\lecture-mcp.exe version
 ```
 
-A future release will supply platform-specific portable core binaries with SHA-256 checksums. No public release is asserted by this development guide. The core build does not embed FFmpeg, uv, model weights, or the independent GPL runner.
+The first beta includes portable Windows x64 and Linux x64 core binaries and matching SHA-256 checksums. It does not embed FFmpeg, uv, model weights, or the independent GPL runner.
 
 ## 3. Check dependencies
 

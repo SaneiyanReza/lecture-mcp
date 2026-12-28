@@ -4,7 +4,7 @@ Turn recorded lectures into exam-ready notes with an MCP-compatible AI agent.
 
 Local-first Go CLI and Model Context Protocol (MCP) server that extracts time-aligned evidence from an authorized Adobe Connect recording. The user's AI agent writes the final study notes, not the extraction engine.
 
-> **Early beta candidate.** The one-request exam-note workflow has been verified with Codex CLI on Windows using a real authorized Adobe Connect ZIP and a separately configured local Persian ASR engine. CLI evidence extraction is also tested on Linux. Cursor and Claude configuration templates are provided, but their native agent workflows are not independently validated. Adobe Connect formats and permissions vary; review generated notes against source evidence. Other recording providers are not supported yet.
+> **Early public beta (v0.1.0-beta.1).** The one-request exam-note workflow has been verified with Codex CLI on Windows using a real authorized Adobe Connect ZIP and a separately configured local Persian ASR engine. CLI evidence extraction is also tested on Linux. Cursor and Claude configuration templates are provided, but their native agent workflows are not independently validated. Adobe Connect formats and permissions vary; review generated notes against source evidence. Other recording providers are not supported yet.
 
 **For students, teaching assistants and researchers** who already use an MCP-compatible AI host and have authorized recorded classes. For an exam notebook, allow the AI client to read selected evidence. For an audio/video download, no model is required.
 
@@ -43,18 +43,22 @@ A downloader saves files. LectureMCP additionally rebuilds timed board evidence 
 | MCP host | Notes and presentation generation | Cursor/Codex/Claude or compatible clients; separate model access |
 | Independently acquired external ASR | Alternative local engine | Optional, not bundled; see licenses |
 
-- Go 1.24+ to build from source.
+- Go 1.24.4+ to build from source.
 - FFmpeg on PATH, or pass its executable path using the ffmpeg flag. ffprobe is needed for original screen-motion export (normally distributed with FFmpeg).
 - uv for Python 3.12 and faster-whisper; first transcription downloads Python, dependencies and the selected open model. Internet is required initially. Audio itself is transcribed locally.
 - An MCP-compatible host, such as Cursor or Claude Code, for note generation.
 
-## Install from source
+## Download or build
+
+For the first beta, get the Windows x64 or Linux x64 portable core ZIP from [Releases](https://github.com/SaneiyanReza/lecture-mcp/releases/tag/v0.1.0-beta.1). Compare your download's SHA-256 with the provided SHA256SUMS.txt before extracting it. Linux archives retain executable permissions. No Go installation is needed for these binaries. Other platforms can build from source.
+
+### Build from source
 
     git clone https://github.com/SaneiyanReza/lecture-mcp.git
     cd lecture-mcp
     go build -o lecture-mcp ./cmd/lecture-mcp
 
-On Windows use an .exe suffix. No database or hosted backend is needed. The GitHub repository is private during MVP validation.
+On Windows use an .exe suffix. No database or hosted backend is needed. This is a validation beta, not a stable release.
 
 ## Check setup
 
@@ -209,7 +213,7 @@ Tests use synthetic data only. Private class archives, session links, transcript
 
 ## Release readiness and contribution
 
-Portable core package creation is available locally with `python scripts/package_release.py --out dist` (requires Go). This does **not** create a GitHub release or publish any files. See [release checklist](docs/RELEASE_CHECKLIST.md). Report bugs with reproducible synthetic inputs or sanitized diagnostics; do not include session URLs, recordings, transcripts, or personal paths. Code changes should pass `go test ./...`, `go vet ./...` and the relevant MCP scenario tests. Private beta remains opt-in until the release gates pass.
+Portable core package creation is available locally with `python scripts/package_release.py --out dist` (requires Go). This does **not** create a GitHub release or publish any files. See [release checklist](docs/RELEASE_CHECKLIST.md). Report bugs with reproducible synthetic inputs or sanitized diagnostics; do not include session URLs, recordings, transcripts, or personal paths. Code changes should pass `go test ./...`, `go vet ./...` and the relevant MCP scenario tests. Early beta feedback is welcome. Native Cursor/Claude agent and independent external-user onboarding have not yet been verified.
 
 ## License
 
