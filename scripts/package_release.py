@@ -24,11 +24,21 @@ def main():
             archive=output/f'lecture-mcp-{a.version}-{osname}-{arch}.zip'
             if archive.exists():raise FileExistsError(f'not overwriting {archive}')
             with zipfile.ZipFile(archive,'x',zipfile.ZIP_DEFLATED) as z:
-                z.write(path,binary)
+                # Record Unix executable permissions even for a cross-build produced
+                # on Windows, so Linux/macOS users can run the extracted binary.
+                if osname == 'windows':
+                    z.write(path,binary)
+                else:
+                    entry=zipfile.ZipInfo.from_file(path,binary)
+                    entry.create_system=3
+                    entry.external_attr=(0o100755 << 16)
+                    z.writestr(entry,path.read_bytes(),compress_type=zipfile.ZIP_DEFLATED)
                 for doc in DOCUMENTS:z.write(ROOT/doc,doc)
             with zipfile.ZipFile(archive) as z:
                 assert z.testzip() is None
                 assert set(z.namelist())=={binary,*DOCUMENTS}
+                if osname != 'windows':
+                    assert (z.getinfo(binary).external_attr >> 16) & 0o111 == 0o111
             files.append(archive);print(archive.name,archive.stat().st_size,flush=True)
     manifest=output/'SHA256SUMS.txt'
     if manifest.exists():raise FileExistsError(f'not overwriting {manifest}')
