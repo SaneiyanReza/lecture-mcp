@@ -25,3 +25,23 @@ jobs:
       - run: go vet ./...
       - run: go build -o lecture-mcp${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/lecture-mcp
       - run: python scripts/smoke_mcp.py --binary ./${{ runner.os == 'Windows' && 'lecture-mcp.exe' || 'lecture-mcp' }}
+
+  media-acceptance:
+    name: Synthetic media and MCP acceptance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: ffmpeg -version && ffprobe -version
+      - run: go test ./... -count=1
+      - run: go build -o lecture-mcp ./cmd/lecture-mcp
+      - run: python scripts/smoke_mcp.py --binary ./lecture-mcp --media
+      - run: python scripts/acceptance_lecture.py --binary ./lecture-mcp
+      - run: python scripts/test_cancel_mcp.py --binary ./lecture-mcp
+      - run: python scripts/package_release.py --target linux/amd64 --version 0.1.0-beta.1 --out release-test

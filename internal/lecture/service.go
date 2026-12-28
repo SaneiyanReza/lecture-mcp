@@ -350,6 +350,7 @@ func TranscribeExisting(ctx context.Context, root, id string, o Options) (Manife
 	// Do not relabel a previous successful transcript when a new attempt fails.
 	if len(m.Transcript) == 0 {
 		_ = os.Remove(filepath.Join(dir, "transcript.partial.json"))
+		_ = os.Remove(filepath.Join(dir, "asr-active.json"))
 		m.TranscriptFocus = focus
 		m.TranscriptEngine = engine
 		if e = SaveManifest(dir, m); e != nil {

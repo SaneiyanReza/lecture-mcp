@@ -107,6 +107,14 @@ func ExportVideoPreview(ctx context.Context, root, id, ffmpeg string) (MediaExpo
 	if e != nil {
 		return out, fmt.Errorf("FFmpeg required for MP4 preview")
 	}
+	unlock, lockErr := lockArtifact(dir, ".export-preview.lock")
+	if lockErr != nil {
+		return MediaExport{}, fmt.Errorf("this media export is already running or locked: %w", lockErr)
+	}
+	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return MediaExport{}, err
+	}
 	target := filepath.Join(dir, "lecture-evidence-preview.mp4")
 	warning := "Reconstructed sampled visual evidence, not the original recording or exact room layout. Still frames are held until the next evidence timestamp. Board text rendering depends on FFmpeg SVG/font support; consult board text separately."
 	if m.Audio == "" {

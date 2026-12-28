@@ -29,3 +29,22 @@ func TestTranscriberSOCKSDependencyOnlyWhenNeeded(t *testing.T) {
 		t.Fatal("unnecessary SOCKS dependency for direct network")
 	}
 }
+
+func TestWhisperOfflineAndExistingPython(t *testing.T) {
+	cfg := ASRConfig{Offline: true}
+	args := whisperInvocation(cfg, "small", "script.py", "in.wav", "out.json", "fa", func(string) string { return "" })
+	if len(args) < 2 || args[0] != "run" || args[1] != "--offline" {
+		t.Fatal("uv offline flag absent", args)
+	}
+	env := strings.Join(whisperEnv(nil, true), " ")
+	for _, v := range []string{"HF_HUB_OFFLINE=1", "UV_OFFLINE=1", "TRANSFORMERS_OFFLINE=1"} {
+		if !strings.Contains(env, v) {
+			t.Fatal(v)
+		}
+	}
+	cfg.WhisperPython = filepath.Join(t.TempDir(), "python")
+	args = whisperInvocation(cfg, "small", "script.py", "in.wav", "out.json", "fa", func(string) string { return "" })
+	if len(args) != 5 || args[0] != "script.py" || strings.Contains(strings.Join(args, " "), "--with") {
+		t.Fatal("existing interpreter should not provision", args)
+	}
+}

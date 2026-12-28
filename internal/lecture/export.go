@@ -52,6 +52,14 @@ func ExportAudio(ctx context.Context, root, id, format, ffmpeg string) (MediaExp
 	if err != nil {
 		return MediaExport{}, fmt.Errorf("FFmpeg required for MP3 export")
 	}
+	unlock, lockErr := lockArtifact(dir, ".export-mp3.lock")
+	if lockErr != nil {
+		return MediaExport{}, fmt.Errorf("this media export is already running or locked: %w", lockErr)
+	}
+	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return MediaExport{}, err
+	}
 	target := filepath.Join(dir, "lecture.mp3")
 	if fi, e := os.Lstat(target); e == nil {
 		if !fi.Mode().IsRegular() || fi.Size() == 0 {

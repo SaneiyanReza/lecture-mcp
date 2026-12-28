@@ -9,9 +9,10 @@ import (
 	"github.com/SaneiyanReza/lecture-mcp/internal/lecture"
 	"os"
 	"os/signal"
+	"path/filepath"
 )
 
-const version = "0.1.0-dev"
+var version = "0.1.0-dev" // overridden by a reviewed release build
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -29,7 +30,10 @@ func printJSON(v any) error {
 func asrFlags(f *flag.FlagSet, c *lecture.ASRConfig) {
 	f.StringVar(&c.Engine, "asr-engine", "auto", "auto (external for explicit Persian if configured), whisper, or external")
 	f.StringVar(&c.Runner, "asr-runner", "", "absolute path to an independently installed local ASR runner")
+	f.StringVar(&c.RunnerScript, "asr-runner-script", "", "optional trusted absolute script for an existing interpreter, operator configured only")
 	f.StringVar(&c.Model, "asr-model", "", "absolute local model path for the external runner (operator configuration)")
+	f.StringVar(&c.WhisperPython, "whisper-python", "", "absolute existing Python with faster-whisper installed; skips uv provisioning")
+	f.BoolVar(&c.Offline, "asr-offline", false, "prevent automatic ASR dependency/model downloads (does not restrict recording link download)")
 }
 func respectExplicitWhisperModel(f *flag.FlagSet, c *lecture.ASRConfig) error {
 	explicit := false
@@ -74,6 +78,33 @@ func run(ctx context.Context, args []string) error {
 		result := lecture.CheckSetup(*ff, *uv, *model)
 		result["asr"] = lecture.CheckASRSetup(asr, *lang)
 		return printJSON(result)
+	case "config":
+		f := flag.NewFlagSet("config", flag.ContinueOnError)
+		exe, err := currentExecutable()
+		if err != nil {
+			return err
+		}
+		client := f.String("client", "cursor", "cursor, codex, or claude")
+		command := f.String("executable", exe, "absolute LectureMCP executable path")
+		root := f.String("data-dir", lecture.DefaultRoot(), "private data directory")
+		ff := f.String("ffmpeg", "ffmpeg", "FFmpeg executable or absolute path")
+		uv := f.String("uv", "uv", "uv executable or absolute path")
+		model := f.String("model", "small", "default Whisper model name or verified local directory")
+		var asr lecture.ASRConfig
+		asrFlags(f, &asr)
+		if err = f.Parse(args[1:]); err != nil {
+			return err
+		}
+		dir, err := filepath.Abs(*root)
+		if err != nil {
+			return err
+		}
+		output, err := configText(*client, *command, dir, *ff, *uv, *model, asr.Engine, asr.Runner, asr.Model, asr.WhisperPython, asr.RunnerScript, asr.Offline)
+		if err != nil {
+			return err
+		}
+		fmt.Print(output)
+		return nil
 	case "prompt":
 		fmt.Print(lecture.ExamPrompt)
 		return nil
@@ -190,6 +221,6 @@ func run(ctx context.Context, args []string) error {
 	}
 }
 func usage() error {
-	fmt.Fprintln(os.Stderr, "Usage: lecture-mcp <doctor|prepare|transcribe|export|inspect|content|prompt|serve|version> [options]")
+	fmt.Fprintln(os.Stderr, "Usage: lecture-mcp <doctor|config|prepare|transcribe|export|inspect|content|prompt|serve|version> [options]")
 	return errors.New("choose a command (see README)")
 }

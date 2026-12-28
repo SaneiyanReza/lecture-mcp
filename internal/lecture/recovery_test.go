@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestAtomicManifestReaders(t *testing.T) {
@@ -130,4 +131,40 @@ func TestRunnerWithNoOutputDoesNotReuseStaleTranscript(t *testing.T) {
 	if e != nil || !strings.Contains(string(b), "old evidence") {
 		t.Fatal("prior raw result lost")
 	}
+}
+
+func TestKernelLockRecoversAfterProcessKilled(t *testing.T) {
+	dir := t.TempDir()
+	exe, e := os.Executable()
+	if e != nil {
+		t.Fatal(e)
+	}
+	child := exec.Command(exe, "--hold-lock", dir)
+	if e = child.Start(); e != nil {
+		t.Fatal(e)
+	}
+	defer func() { _ = child.Process.Kill(); _ = child.Wait() }()
+	until := time.Now().Add(5 * time.Second)
+	for {
+		if _, e = os.Stat(filepath.Join(dir, "lock-ready")); e == nil {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatal("child did not acquire lock")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if release, e := acquireTranscriptionLock(dir); e == nil {
+		release()
+		t.Fatal("second process acquired held lock")
+	}
+	if e = child.Process.Kill(); e != nil {
+		t.Fatal(e)
+	}
+	_ = child.Wait()
+	release, e := acquireTranscriptionLock(dir)
+	if e != nil {
+		t.Fatal("kernel lock did not release after process kill", e)
+	}
+	defer release()
 }

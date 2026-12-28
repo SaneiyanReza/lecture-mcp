@@ -15,11 +15,12 @@ def main():
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--media", action="store_true", help="Generate synthetic audio and exercise actual MP3 export")
     parser.add_argument("--external-runner",help="Absolute path of an independently installed local ASR runner")
+    parser.add_argument("--external-runner-script",help="Optional locally trusted script for the configured interpreter")
     parser.add_argument("--external-model",help="Absolute local model path for that runner")
     parser.add_argument("--speech-fixture",help="Authorized 16kHz mono WAV containing intelligible speech, for optional real ASR smoke")
     parser.add_argument("--language",default="fa")
     args = parser.parse_args()
-    external = bool(args.external_runner or args.external_model or args.speech_fixture)
+    external = bool(args.external_runner or args.external_model or args.speech_fixture or args.external_runner_script)
     if external and not (args.external_runner and args.external_model and args.speech_fixture):
         parser.error("external smoke needs --external-runner, --external-model and --speech-fixture")
     if external and (args.media or args.fixture):
@@ -51,6 +52,8 @@ def main():
         command=[args.binary,"serve","--data-dir",str(root/"data"),"--ffmpeg",args.ffmpeg]
         if external:
             command += ["--asr-runner",str(Path(args.external_runner).resolve()),"--asr-model",str(Path(args.external_model).resolve()),"--uv","nonexistent-uv"]
+            if args.external_runner_script:
+                command += ["--asr-runner-script",str(Path(args.external_runner_script).resolve())]
         p = subprocess.Popen(
             command,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

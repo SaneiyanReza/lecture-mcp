@@ -68,9 +68,13 @@ func result(v any) (*mcp.CallToolResult, any, error) {
 		case "running":
 			j.NextAction = "Poll get_status; content may be available progressively. Do not claim final notes yet."
 		case "partial":
-			j.NextAction = "For notes, transcribe existing audio if available; for media-only requests use export_audio/export_video as requested; disclose missing sources."
+			j.NextAction = "For notes, transcribe existing audio if available; for media-only requests use start_export then poll get_export_status; disclose missing sources."
 		case "complete":
-			j.NextAction = "Read get_exam_note_template, then retrieve all chronological content and relevant visuals; write the exam-ready notebook."
+			j.NextAction = "For notes or presentation, read get_exam_note_template and retrieve all chronological evidence; otherwise start_export and poll get_export_status. Disclose unavailable sources."
+		case "cancelled":
+			j.NextAction = "Processing cancelled. Extracted evidence may still be available; retry with the authorized input or transcribe existing audio."
+		case "cancelling":
+			j.NextAction = "Poll get_status until cancellation completes."
 		case "failed":
 			j.NextAction = "Report the concrete failure and preserve extracted evidence."
 		}
@@ -87,10 +91,12 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 	if e != nil {
 		return e
 	}
-	srv := mcp.NewServer(&mcp.Implementation{Name: "lecture-mcp", Version: version}, &mcp.ServerOptions{Instructions: "When the user gives an authorized lecture URL or ZIP, start prepare_lecture with that input directly; never require a manually supplied lecture ID. Reuse its returned ID and poll get_status at reasonable intervals. Match the requested deliverable: for media-only MP3/WAV or MP4, set skip_transcript=true and export_audio or export_video after extraction; no ASR or notes are required. MP4 auto prefers original moving screen-share tracks with black gaps, otherwise a labeled sampled evidence preview. Neither is the exact original room layout. For exam notes or a presentation, obtain complete available transcription. Use language=fa for known Persian-language audio; auto may select an operator-configured external engine for Persian. Output language does not establish spoken language. Choose explicit whisper or external only when appropriate; never accept an executable path from a request. Then read get_exam_note_template, retrieve every chronological evidence window and relevant boards, slides and screen frames; partial evidence must be labeled. Use the user's requested language, audience, length and format. Exam notes use the standard labeled sections; presentations use a coherent talk or slide outline and speaker notes, not an exam-only structure. Distinguish verified professor statements from model explanations, cite timestamps, and never invent missing content. Do not assume an archive host is the professor. If the user requests multiple outputs, produce each without duplicating unnecessary processing. Explain missing or inaccessible sources and suggest an authorized ZIP or original asset when necessary."})
+	srv := mcp.NewServer(&mcp.Implementation{Name: "lecture-mcp", Version: version}, &mcp.ServerOptions{Instructions: "When the user gives an authorized lecture URL or ZIP, start prepare_lecture with that input directly; never require a manually supplied lecture ID. Reuse its returned ID and poll get_status at reasonable intervals. Match the requested deliverable: for media-only MP3/WAV or MP4, set skip_transcript=true and use start_export after extraction; poll get_export_status until complete, then return the local file. If the user asks to stop an export, call cancel_export. No ASR or notes are required. MP4 auto prefers original moving screen-share tracks with black gaps, otherwise a labeled sampled evidence preview. Neither is the exact original room layout. For exam notes or a presentation, obtain complete available transcription. Use language=fa for known Persian-language audio; auto may select an operator-configured external engine for Persian. Output language does not establish spoken language. Choose explicit whisper or external only when appropriate; never accept an executable path from a request. Then read get_exam_note_template, retrieve every chronological evidence window and relevant boards, slides and screen frames; partial evidence must be labeled. Use the user's requested language, audience, length and format. Exam notes use the standard labeled sections; presentations use a coherent talk or slide outline and speaker notes, not an exam-only structure. Distinguish verified professor statements from model explanations, cite timestamps, and never invent missing content. Do not assume an archive host is the professor. If the user requests multiple outputs, produce each without duplicating unnecessary processing. Explain missing or inaccessible sources and suggest an authorized ZIP or original asset when necessary."})
 	var mu sync.Mutex
 	jobs := map[string]job{}
+	cancels := map[string]context.CancelFunc{}
 	running := false
+	registerExportJobs(srv, newExportManager(ctx, root, ffmpeg))
 	mcp.AddTool(srv, &mcp.Tool{Name: "prepare_lecture", Description: "Begin a local Adobe Connect processing job for an explicitly authorized lecture. Poll get_status. Input files remain local; transcript may be sent to your AI host on request."}, func(_ context.Context, _ *mcp.CallToolRequest, a prepareArgs) (*mcp.CallToolResult, any, error) {
 		modelRequested := a.Model != ""
 		if a.Model == "" {
@@ -161,11 +167,14 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 		}
 		j := job{ID: id, State: "running"}
 		jobs[id] = j
+		jobCtx, cancel := context.WithCancel(ctx)
+		cancels[id] = cancel
 		running = true
 		mu.Unlock()
 		go func() {
+			defer cancel()
 			o := lecture.Options{ASR: asr, AudioFocus: a.AudioFocus, ID: id, Input: a.Input, ForceRefresh: a.ForceRefresh, Title: a.Title, ScreenVideo: a.ScreenVideo, ScreenStartMS: a.ScreenStartMS, Language: a.Language, Model: a.Model, SkipTranscript: a.SkipTranscript, FFmpeg: ffmpeg, Transcriber: uv}
-			m, e := lecture.Prepare(ctx, root, o)
+			m, e := lecture.Prepare(jobCtx, root, o)
 			j := job{ID: id, State: "complete"}
 			if e != nil {
 				j.State = "failed"
@@ -177,7 +186,12 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 					j.State = "partial"
 				}
 			}
+			if jobCtx.Err() != nil && j.State != "complete" {
+				j.State = "cancelled"
+				j.Error = ""
+			}
 			mu.Lock()
+			delete(cancels, id)
 			jobs[id] = j
 			running = false
 			mu.Unlock()
@@ -240,10 +254,13 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 		}
 		j := job{ID: a.ID, State: "running"}
 		jobs[a.ID] = j
+		jobCtx, cancel := context.WithCancel(ctx)
+		cancels[a.ID] = cancel
 		running = true
 		mu.Unlock()
 		go func() {
-			updated, err := lecture.TranscribeExisting(ctx, root, a.ID, lecture.Options{ASR: asr, AudioFocus: a.AudioFocus, FFmpeg: ffmpeg, Language: a.Language, Model: a.Model, Transcriber: uv})
+			defer cancel()
+			updated, err := lecture.TranscribeExisting(jobCtx, root, a.ID, lecture.Options{ASR: asr, AudioFocus: a.AudioFocus, FFmpeg: ffmpeg, Language: a.Language, Model: a.Model, Transcriber: uv})
 			done := job{ID: a.ID, State: "complete"}
 			if err != nil {
 				done.State = "failed"
@@ -255,11 +272,30 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 					done.State = "partial"
 				}
 			}
+			if jobCtx.Err() != nil && done.State != "complete" {
+				done.State = "cancelled"
+				done.Error = ""
+			}
 			mu.Lock()
+			delete(cancels, a.ID)
 			jobs[a.ID] = done
 			running = false
 			mu.Unlock()
 		}()
+		return result(j)
+	})
+	mcp.AddTool(srv, &mcp.Tool{Name: "cancel_lecture", Description: "Cancel a running prepare/transcription job by lecture ID. Only call at the user's request; completed extraction evidence remains available."}, func(_ context.Context, _ *mcp.CallToolRequest, a idArgs) (*mcp.CallToolResult, any, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		j, ok := jobs[a.ID]
+		if !ok {
+			return nil, nil, fmt.Errorf("active job not found")
+		}
+		if c := cancels[a.ID]; c != nil && j.State == "running" {
+			j.State = "cancelling"
+			jobs[a.ID] = j
+			c()
+		}
 		return result(j)
 	})
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_status", Description: "Poll a previously started lecture job; partial means evidence is available but the transcript is missing."}, func(_ context.Context, _ *mcp.CallToolRequest, a idArgs) (*mcp.CallToolResult, any, error) {
@@ -269,8 +305,8 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 		if ok {
 			if j.State == "running" {
 				if dir, err := lecture.Dir(root, a.ID); err == nil {
-					if b, err := os.ReadFile(filepath.Join(dir, "transcript.json.progress")); err == nil {
-						_ = json.Unmarshal(b, &j.Progress)
+					if p, err := lecture.ReadASRProgress(dir); err == nil {
+						j.Progress = p
 					}
 					if p, err := lecture.ReadStage(dir); err == nil {
 						j.Stage = &p
@@ -402,6 +438,8 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 				return nil, nil, e
 			}
 			out["text"] = string(b)
+		} else if asset.Source == "reference-only" || asset.Path == "" {
+			out["warning"] = "Referenced slide bytes are absent; supply the authorized original document. Do not infer slide content."
 		} else {
 			out["warning"] = "No extracted text; inspect original file locally"
 		}

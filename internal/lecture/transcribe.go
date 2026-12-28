@@ -17,16 +17,18 @@ var transcribeScript []byte
 
 // Acquire before changing focus, partial files, or stage. Hold until the manifest is committed.
 func acquireTranscriptionLock(dir string) (func(), error) {
-	lock := filepath.Join(dir, ".transcribing")
-	f, e := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if e != nil {
-		return nil, fmt.Errorf("lecture transcription is already running or locked")
+	// Older versions used a create-exclusive marker with no kernel lock. Do not
+	// guess that an old instance is dead while it might still be writing.
+	if _, err := os.Lstat(filepath.Join(dir, ".transcribing")); err == nil {
+		return nil, fmt.Errorf("legacy transcription marker exists; verify the old process has stopped before removing the legacy marker")
+	} else if !os.IsNotExist(err) {
+		return nil, err
 	}
-	if e = f.Close(); e != nil {
-		_ = os.Remove(lock)
-		return nil, e
+	unlock, err := lockArtifact(dir, ".transcribing.lock")
+	if err != nil {
+		return nil, fmt.Errorf("lecture transcription is already running or locked: %w", err)
 	}
-	return func() { _ = os.Remove(lock) }, nil
+	return unlock, nil
 }
 
 func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, error) {
@@ -49,30 +51,50 @@ func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, e
 		}
 	} else {
 		runner := o.Transcriber
-		if runner == "" {
+		if o.ASR.WhisperPython != "" {
+			if !filepath.IsAbs(o.ASR.WhisperPython) {
+				return nil, fmt.Errorf("--whisper-python must be an absolute existing interpreter path")
+			}
+			runner = o.ASR.WhisperPython
+		} else if runner == "" {
 			runner = "uv"
 		}
 		exe, e = exec.LookPath(runner)
 		if e != nil {
+			if o.ASR.WhisperPython != "" {
+				return nil, fmt.Errorf("configured Whisper Python unavailable")
+			}
 			return nil, fmt.Errorf("uv is required for local Whisper transcription")
 		}
-		script = filepath.Join(dir, "transcribe.py")
-		if e = os.WriteFile(script, transcribeScript, 0600); e != nil {
-			return nil, e
-		}
-		defer os.Remove(script)
+
 	}
 	// An isolated result path prevents a runner that exits without output from reusing stale JSON.
 	attempt, e := os.MkdirTemp(dir, ".asr-attempt-")
 	if e != nil {
 		return nil, e
 	}
-	defer os.RemoveAll(attempt)
+	// A killed parent must not let an orphaned runner write into a later attempt.
+	// Only the active attempt's relative name is published; its output and progress remain isolated.
+	pointer := filepath.Join(dir, "asr-active.json")
+	b, _ := json.Marshal(filepath.Base(attempt))
+	if e = writePrivateAtomic(pointer, b); e != nil {
+		_ = os.RemoveAll(attempt)
+		return nil, e
+	}
+	partial := filepath.Join(attempt, "transcript.partial.json")
+	progress := filepath.Join(attempt, "transcript.json.progress")
 	output := filepath.Join(attempt, "transcript.json")
-	partial := filepath.Join(dir, "transcript.partial.json")
-	progress := filepath.Join(dir, "transcript.json.progress")
-	_ = os.Remove(partial)
-	_ = os.Remove(progress)
+	success := false
+	defer func() {
+		// Retain a failed but usable checkpoint for partial evidence. In other cases
+		// remove the pointer and temporary files; a killed process leaves an isolated directory.
+		if info, err := os.Stat(partial); success || err != nil || !info.Mode().IsRegular() || info.Size() > 64<<20 {
+			_ = os.Remove(pointer)
+			_ = os.RemoveAll(attempt)
+		}
+	}()
+	_ = os.Remove(filepath.Join(dir, "transcript.partial.json"))
+	_ = os.Remove(filepath.Join(dir, "transcript.json.progress"))
 	lang := o.Language
 	if lang == "" {
 		lang = "auto"
@@ -110,7 +132,11 @@ func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, e
 		if e = validateModel(model); e != nil {
 			return nil, e
 		}
-		args = transcriberArgs(model, script, audioPath, output, lang, os.Getenv)
+		script = filepath.Join(attempt, "transcribe.py")
+		if e = os.WriteFile(script, transcribeScript, 0600); e != nil {
+			return nil, e
+		}
+		args = whisperInvocation(o.ASR, model, script, audioPath, output, lang, os.Getenv)
 		args = append(args, "--partial-path", partial, "--progress-path", progress)
 	}
 	cmd := exec.CommandContext(ctx, exe, args...)
@@ -118,7 +144,7 @@ func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, e
 		cmd.Env = externalEnv(os.Environ())
 		cmd.Dir = attempt
 	} else {
-		cmd.Env = append(os.Environ(), "HF_HUB_DISABLE_TELEMETRY=1", "DO_NOT_TRACK=1")
+		cmd.Env = whisperEnv(os.Environ(), o.ASR.Offline)
 	}
 	log, e := os.OpenFile(filepath.Join(dir, "transcription.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if e != nil {
@@ -134,7 +160,7 @@ func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, e
 	if e != nil || !info.Mode().IsRegular() || info.Size() > 64<<20 {
 		return nil, fmt.Errorf("ASR result missing or exceeds 64 MiB")
 	}
-	b, e := os.ReadFile(output)
+	b, e = os.ReadFile(output)
 	if e != nil {
 		return nil, e
 	}
@@ -155,7 +181,27 @@ func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, e
 			return nil, e
 		}
 	}
+	success = true
 	return result, nil
+}
+
+func whisperInvocation(config ASRConfig, model, script, audio, output, lang string, lookup func(string) string) []string {
+	if config.WhisperPython != "" {
+		return []string{script, audio, output, lang, model}
+	}
+	args := transcriberArgs(model, script, audio, output, lang, lookup)
+	if config.Offline {
+		args = append([]string{"run", "--offline"}, args[1:]...)
+	}
+	return args
+}
+func whisperEnv(base []string, offline bool) []string {
+	result := append([]string{}, base...)
+	result = append(result, "HF_HUB_DISABLE_TELEMETRY=1", "DO_NOT_TRACK=1")
+	if offline {
+		result = append(result, "UV_OFFLINE=1", "HF_HUB_OFFLINE=1", "TRANSFORMERS_OFFLINE=1")
+	}
+	return result
 }
 
 func transcriberArgs(model, script, audio, output, lang string, lookup func(string) string) []string {

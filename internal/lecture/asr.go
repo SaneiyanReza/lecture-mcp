@@ -13,12 +13,18 @@ import (
 // ASRConfig is operator-owned local configuration, never a command supplied by an MCP request.
 // The optional external executable implements the documented generic file-based protocol.
 type ASRConfig struct {
-	Engine string
-	Runner string
-	Model  string
+	Engine        string
+	Runner        string
+	RunnerScript  string
+	Model         string
+	WhisperPython string
+	Offline       bool
 }
 
 func (c ASRConfig) Select(language string) (string, error) {
+	if c.RunnerScript != "" && c.Runner == "" {
+		return "", fmt.Errorf("external ASR script needs an operator-configured runner")
+	}
 	engine := strings.ToLower(strings.TrimSpace(c.Engine))
 	if engine == "" || engine == "auto" {
 		engine = "whisper"
@@ -33,6 +39,9 @@ func (c ASRConfig) Select(language string) (string, error) {
 	case "external":
 		if !filepath.IsAbs(c.Runner) {
 			return "", fmt.Errorf("external ASR requires an operator-configured absolute --asr-runner executable path")
+		}
+		if c.RunnerScript != "" && !filepath.IsAbs(c.RunnerScript) {
+			return "", fmt.Errorf("external ASR script must be an operator-configured absolute local path")
 		}
 		if c.Model != "" && !filepath.IsAbs(c.Model) {
 			return "", fmt.Errorf("external ASR model must be an absolute local path")
@@ -69,6 +78,12 @@ func (c ASRConfig) executable() (string, error) {
 	if e != nil {
 		return "", fmt.Errorf("configured external ASR executable unavailable")
 	}
+	if c.RunnerScript != "" {
+		info, err := os.Stat(c.RunnerScript)
+		if err != nil || !info.Mode().IsRegular() {
+			return "", fmt.Errorf("configured external ASR script unavailable")
+		}
+	}
 	if c.Model != "" {
 		info, e := os.Stat(c.Model)
 		if e != nil || (!info.IsDir() && !info.Mode().IsRegular()) {
@@ -93,6 +108,9 @@ func externalEnv(env []string) []string {
 }
 func (c ASRConfig) args(input, output, partial, progress, lang string) []string {
 	a := []string{"--input", input, "--output", output, "--language", lang, "--partial-path", partial, "--progress-path", progress}
+	if c.RunnerScript != "" {
+		a = append([]string{c.RunnerScript}, a...)
+	}
 	if c.Model != "" {
 		a = append(a, "--model", c.Model)
 	}

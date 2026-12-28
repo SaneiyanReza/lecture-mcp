@@ -62,3 +62,5 @@ runner and the TinyASR model/library are covered by GPL-3.0-or-later. The core d
 not link, embed, download, or distribute that implementation. A separate process
 is an engineering boundary, not a guarantee of how every distribution will be
 treated legally; review obligations before distributing any combined packages.
+
+An optional `--asr-runner-script /absolute/local/script` can be configured by the operator at startup when the runner is an existing interpreter (for example Node.js). This path is prepended as one fixed first argument before the file protocol flags; no shell, user-supplied script tool arguments or arbitrary command strings are accepted. Selection remains independent of the requested notes language. Verified local dependencies and license obligations are the operator's responsibility. The core never downloads or executes a script chosen by the MCP caller.

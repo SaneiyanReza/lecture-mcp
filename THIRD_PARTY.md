@@ -13,3 +13,12 @@ Adobe Connect is a product of Adobe. LectureMCP is independent and not affiliate
 ## Optional independently configured ASR executable
 
 The MIT LectureMCP core provides an engine-agnostic local file protocol and does not include TinyASR code, weights, or binary. TinyASR is GPL-3.0-or-later. Operators must obtain and use separately installed executables according to their respective licenses. This design does not by itself establish the licensing treatment of a particular combined distribution; review before packaging or publishing.
+
+## Notices for distributed core binaries
+
+- Go MCP SDK v1.0.0: [MIT license](licenses/go-mcp-sdk-MIT.txt).
+- JSON Schema Go v0.3.0: [MIT license](licenses/jsonschema-go-MIT.txt).
+- URI Template v3.0.2: [BSD license](licenses/uritemplate-BSD.txt).
+- Go standard library/runtime: [BSD license](licenses/go-standard-library-BSD.txt).
+
+These notices accompany portable archives. Optional separately acquired ASR executables and models are not included.

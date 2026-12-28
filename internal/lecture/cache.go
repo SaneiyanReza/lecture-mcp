@@ -134,7 +134,7 @@ func LoadEvidenceManifest(dir string) (Manifest, error) {
 		return m, nil
 	}
 	m.TranscriptState = "unavailable"
-	p := filepath.Join(dir, "transcript.partial.json")
+	p := asrEvidencePath(dir, "transcript.partial.json")
 	info, statErr := os.Stat(p)
 	if statErr != nil || !info.Mode().IsRegular() || info.Size() > 64<<20 {
 		return m, nil
@@ -148,4 +148,34 @@ func LoadEvidenceManifest(dir string) (Manifest, error) {
 		}
 	}
 	return m, nil
+}
+
+// Resolve only the most recent attempt. Old manifests without this pointer may still
+// contain the legacy root-level checkpoint.
+func asrEvidencePath(dir, name string) string {
+	var attempt string
+	if data, err := os.ReadFile(filepath.Join(dir, "asr-active.json")); err == nil {
+		if json.Unmarshal(data, &attempt) == nil && strings.HasPrefix(attempt, ".asr-attempt-") && filepath.Base(attempt) == attempt {
+			return filepath.Join(dir, attempt, name)
+		}
+		return filepath.Join(dir, ".invalid-asr-attempt", name)
+	}
+	return filepath.Join(dir, name)
+}
+func ReadASRProgress(dir string) (map[string]any, error) {
+	p := asrEvidencePath(dir, "transcript.json.progress")
+	info, err := os.Stat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > 1<<20 {
+		return nil, fmt.Errorf("invalid ASR progress")
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	var progress map[string]any
+	err = json.Unmarshal(b, &progress)
+	return progress, err
 }

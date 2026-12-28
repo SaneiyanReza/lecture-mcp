@@ -89,7 +89,7 @@ func writePrivateAtomic(path string, data []byte) error {
 	if e = f.Close(); e != nil {
 		return e
 	}
-	return os.Rename(name, path)
+	return replacePrivateFile(name, path)
 }
 func LoadManifest(dir string) (Manifest, error) {
 	var m Manifest

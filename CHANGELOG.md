@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased / MVP
+## 0.1.0-beta.1 (candidate)
+
+- Windows atomic manifest updates now retry transient file-sharing violations without deleting previous evidence.
+- Portable core packaging with third-party notices, print-only host config, asynchronous media export/cancellation and offline explicit Whisper interpreter setup.
+- Actual Windows Codex CLI end-to-end Persian notebook workflow validated with independently configured ASR; no private classroom material is included.
 
 - Operator-configured external ASR file protocol, optional Persian auto-selection, transcript engine provenance and explicit replacement protection.
 - Validate external timestamps against canonical PCM and isolate executable configuration from MCP requests. Existing Whisper workflow remains available.

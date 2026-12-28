@@ -9,11 +9,25 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Use the test binary as a tiny cross-platform fake executable. The production server
 // never runs this entry point; it exercises argument parsing without shell/powershell dependencies.
 func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == "--hold-lock" {
+		unlock, err := acquireTranscriptionLock(os.Args[2])
+		if err != nil {
+			os.Exit(11)
+		}
+		defer unlock()
+		if err = os.WriteFile(filepath.Join(os.Args[2], "lock-ready"), []byte("ready"), 0600); err != nil {
+			os.Exit(12)
+		}
+		time.Sleep(time.Hour)
+		os.Exit(0)
+	}
+
 	if len(os.Args) < 2 || os.Args[1] != "--input" {
 		os.Exit(m.Run())
 	}
@@ -35,6 +49,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv("LECTURE_MCP_TEST_SECRET") != "" {
 		os.Exit(9)
 	}
+	if mode == "slow" {
+		time.Sleep(time.Hour)
+	}
 	if mode == "fail" {
 		os.Exit(5)
 	}
@@ -43,6 +60,13 @@ func TestMain(m *testing.M) {
 		end = 999999
 	}
 	b, _ := json.Marshal([]Segment{{StartMS: 10, EndMS: end, Text: "synthetic external transcript"}})
+	if mode == "scripted-lecture" {
+		var e error
+		b, e = os.ReadFile(filepath.Join(*model, "fixture-transcript.json"))
+		if e != nil {
+			os.Exit(10)
+		}
+	}
 	if e := os.WriteFile(*output, b, 0600); e != nil {
 		os.Exit(6)
 	}
@@ -172,5 +196,36 @@ func TestWaveDurationAndSegments(t *testing.T) {
 		if e := validateSegments(segs, 1000); e == nil {
 			t.Fatal(fmt.Sprintf("accepted invalid case %d", i))
 		}
+	}
+}
+
+func TestExternalTrustedScriptArgument(t *testing.T) {
+	exe, e := os.Executable()
+	if e != nil {
+		t.Fatal(e)
+	}
+	dir := t.TempDir()
+	script := filepath.Join(dir, "trusted script.cjs")
+	if e = os.WriteFile(script, []byte("fixture"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	c := ASRConfig{Runner: exe, RunnerScript: script}
+	if x, e := c.Select("fa"); e != nil || x != "external" {
+		t.Fatal(x, e)
+	}
+	if _, e := c.executable(); e != nil {
+		t.Fatal(e)
+	}
+	a := c.args("input", "out", "partial", "progress", "fa")
+	if a[0] != script || a[1] != "--input" || a[2] != "input" {
+		t.Fatal(a)
+	}
+	c.RunnerScript = "relative.cjs"
+	if _, e := c.Select("fa"); e == nil {
+		t.Fatal("relative script accepted")
+	}
+	c.Runner = ""
+	if _, e := c.Select("fa"); e == nil {
+		t.Fatal("script without runner accepted")
 	}
 }

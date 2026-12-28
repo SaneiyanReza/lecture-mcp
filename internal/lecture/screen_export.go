@@ -186,6 +186,14 @@ func ExportScreenVideo(ctx context.Context, root, id, ffmpeg string) (MediaExpor
 	if !audioPresent {
 		warning += " No extracted audio; video is silent."
 	}
+	unlock, lockErr := lockArtifact(dir, ".export-screen.lock")
+	if lockErr != nil {
+		return MediaExport{}, fmt.Errorf("this media export is already running or locked: %w", lockErr)
+	}
+	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return MediaExport{}, err
+	}
 	target := filepath.Join(dir, "lecture-screen-motion.mp4")
 	out = MediaExport{Format: "mp4", Path: target, Kind: "screen-motion-reconstruction", Warning: warning}
 	if fi, e := os.Lstat(target); e == nil {

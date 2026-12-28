@@ -56,3 +56,32 @@ func TestPartialEvidence(t *testing.T) {
 		t.Fatal("partial evidence scope missing")
 	}
 }
+
+func TestActiveAttemptIsolatesOrphanCheckpoint(t *testing.T) {
+	dir := t.TempDir()
+	if err := SaveManifest(dir, Manifest{ID: strings.Repeat("a", 24), DurationMS: 10000}); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(dir, ".asr-attempt-old")
+	active := filepath.Join(dir, ".asr-attempt-new")
+	for _, d := range []string{old, active} {
+		if err := os.Mkdir(d, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "asr-active.json"), []byte(`".asr-attempt-new"`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "transcript.partial.json"), []byte(`[{"start_ms":100,"end_ms":800,"text":"orphan"}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := LoadEvidenceManifest(dir); err != nil || len(m.Transcript) != 0 {
+		t.Fatal("orphan evidence visible", err)
+	}
+	if err := os.WriteFile(filepath.Join(active, "transcript.partial.json"), []byte(`[{"start_ms":100,"end_ms":800,"text":"current"}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := LoadEvidenceManifest(dir); err != nil || len(m.Transcript) != 1 || m.Transcript[0].Text != "current" || m.TranscriptState != "partial" {
+		t.Fatal("active checkpoint missing", err)
+	}
+}
