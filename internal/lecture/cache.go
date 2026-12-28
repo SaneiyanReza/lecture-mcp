@@ -108,7 +108,7 @@ func writeStage(dir, stage string, total int64) {
 }
 func ReadStage(dir string) (StageProgress, error) {
 	var p StageProgress
-	b, e := os.ReadFile(filepath.Join(dir, "job-progress.json"))
+	b, e := readPrivateFile(filepath.Join(dir, "job-progress.json"))
 	if e != nil {
 		return p, e
 	}
@@ -139,7 +139,7 @@ func LoadEvidenceManifest(dir string) (Manifest, error) {
 	if statErr != nil || !info.Mode().IsRegular() || info.Size() > 64<<20 {
 		return m, nil
 	}
-	b, e := os.ReadFile(p)
+	b, e := readPrivateFile(p)
 	if e == nil {
 		var segments []Segment
 		if json.Unmarshal(b, &segments) == nil && len(segments) > 0 && validateSegments(segments, m.DurationMS) == nil {
@@ -171,7 +171,7 @@ func ReadASRProgress(dir string) (map[string]any, error) {
 	if !info.Mode().IsRegular() || info.Size() > 1<<20 {
 		return nil, fmt.Errorf("invalid ASR progress")
 	}
-	b, err := os.ReadFile(p)
+	b, err := readPrivateFile(p)
 	if err != nil {
 		return nil, err
 	}

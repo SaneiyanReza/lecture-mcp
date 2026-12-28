@@ -93,7 +93,7 @@ func writePrivateAtomic(path string, data []byte) error {
 }
 func LoadManifest(dir string) (Manifest, error) {
 	var m Manifest
-	b, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	b, err := readPrivateFile(filepath.Join(dir, "manifest.json"))
 	if err != nil {
 		return m, err
 	}

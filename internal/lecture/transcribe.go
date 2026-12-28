@@ -160,7 +160,7 @@ func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, e
 	if e != nil || !info.Mode().IsRegular() || info.Size() > 64<<20 {
 		return nil, fmt.Errorf("ASR result missing or exceeds 64 MiB")
 	}
-	b, e = os.ReadFile(output)
+	b, e = readPrivateFile(output)
 	if e != nil {
 		return nil, e
 	}

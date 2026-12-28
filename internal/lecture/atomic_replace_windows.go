@@ -7,14 +7,14 @@ import (
 	"time"
 )
 
-// Windows readers or indexed file handles can temporarily prevent replacement.
-// Retrying the same same-directory rename preserves either the old complete
-// contents or the new complete contents; never unlink the destination first.
-func replacePrivateFile(source, target string) error {
+// Windows readers or indexed file handles can temporarily prevent replacement,
+// and replacement can temporarily prevent a reader from opening the file.
+// Retry bounded sharing/lock failures without unlinking or truncating evidence.
+func retryPrivateIO(operation func() error) error {
 	deadline := time.Now().Add(2 * time.Second)
 	delay := 2 * time.Millisecond
 	for {
-		err := os.Rename(source, target)
+		err := operation()
 		if err == nil {
 			return nil
 		}
@@ -30,4 +30,18 @@ func replacePrivateFile(source, target string) error {
 			delay *= 2
 		}
 	}
+}
+
+func replacePrivateFile(source, target string) error {
+	return retryPrivateIO(func() error { return os.Rename(source, target) })
+}
+
+func readPrivateFile(path string) ([]byte, error) {
+	var data []byte
+	err := retryPrivateIO(func() error {
+		var err error
+		data, err = os.ReadFile(path)
+		return err
+	})
+	return data, err
 }

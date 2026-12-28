@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta.1 (early beta)
 
-- Windows atomic manifest updates now retry transient file-sharing violations without deleting previous evidence.
+- Windows atomic manifest reads and updates now retry transient file-sharing violations without deleting previous evidence.
 - Portable core packaging with third-party notices, print-only host config, asynchronous media export/cancellation and offline explicit Whisper interpreter setup.
 - Actual Windows Codex CLI end-to-end Persian notebook workflow validated with independently configured ASR; no private classroom material is included.
 
