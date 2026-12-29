@@ -78,7 +78,7 @@ Audio only:
 
 > فقط MP3 کلاس را استخراج کن: <recording>
 
-The host should start preparation, obtain the returned lecture ID internally, poll status and retrieve all time windows plus the relevant images/slides. For media output only it should skip ASR, start export and poll until complete. A missing slide, noisy speech, or partial transcription must be clearly disclosed.
+The host should start preparation, obtain the returned lecture ID internally, poll status and retrieve all time windows plus the relevant images/slides. For media output only it should skip ASR, start export and poll until complete. A missing slide, noisy speech, or partial transcription must be clearly disclosed. The default exam notebook is concise and exam-first, using the amount of substantive instruction instead of total recording time as a guide. Explicit professor examples, assignments and exam emphasis are preserved; extra explanations and extended practice are opt-in.
 
 ## 7. CLI without an AI host
 

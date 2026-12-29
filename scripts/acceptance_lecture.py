@@ -148,7 +148,7 @@ def main():
             image = client.call("get_whiteboard", {"id": lecture, "index": boards[0]["index"]}, raw=True)
             assert any(i["type"] == "image" for i in image)
             prompt = client.call("get_exam_note_template", {}, raw=True)[0]["text"]
-            for clause in ["no speaker diarization", "immediately after each suggested audience question", "AI-derived", "none verified"]:
+            for clause in ["no speaker diarization", "immediately after each suggested audience question", "AI-derived", "none verified", "compact, exam-first notebook", "Remove repeated definitions", "suggested study topic for an assigned exercise", "Do not repeatedly retrieve identical windows"]:
                 assert clause in prompt, clause
             print(f"PASS full evidence, speaker-role caveat, timed board, ordered embedded slides, missing slide, and separate output-mode instructions ({time.monotonic()-start:.2f}s)")
             start = time.monotonic()

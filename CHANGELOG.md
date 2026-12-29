@@ -3,7 +3,7 @@
 ## 0.2.0-beta.1 (early beta)
 
 - Explicit, hash-verified Persian TinyASR setup with plan-only default, consent, offline import, independent GPL runner, local self-test and host configuration generation.
-- Recognition coverage summary, uncertainty about unrecognized gaps, and stronger exam-note evidence prompts.
+- Recognition coverage summary, uncertainty about unrecognized gaps, and stronger exam-note evidence prompts, including compact exam-first defaults and deduplication of repetitive evidence requests.
 - Optional cross-platform MCPB bundle with local verified setup reuse and a manually gated Registry publishing workflow (registration requires separate verification).
 - Existing local CLI/MCP workflows and media-only operations remain independent of model installation.
 
