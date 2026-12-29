@@ -9,7 +9,7 @@ LectureMCP is a local-first extraction engine and MCP server for authorized Adob
 
 ## 2. Get the executable
 
-Download the appropriate Windows x64 or Linux x64 ZIP and SHA256SUMS.txt from [the first beta release](https://github.com/SaneiyanReza/lecture-mcp/releases/tag/v0.1.0-beta.1). Check its SHA-256 (PowerShell: `Get-FileHash <zip>`; Linux: `sha256sum <zip>`) before extracting. For other platforms or development, build from the source checkout using Go 1.24.4+:
+Download the appropriate Windows x64 or Linux x64 ZIP and SHA256SUMS.txt from [a compatible beta release](https://github.com/SaneiyanReza/lecture-mcp/releases). Check its SHA-256 (PowerShell: `Get-FileHash <zip>`; Linux: `sha256sum <zip>`) before extracting. For other platforms or development, build from the source checkout using Go 1.24.4+:
 
 ```sh
 go build -o lecture-mcp ./cmd/lecture-mcp
@@ -38,7 +38,11 @@ Install FFmpeg/ffprobe and uv through their official distribution channels only 
 
 `doctor` is offline and checks presence, not working GPU/runtime libraries or the accuracy of models. `ffprobe` is needed for original-screen MP4; `pdftotext` is optional for PDF text. The standard Whisper setup downloads dependencies and model files on first use, then transcribes locally. Use a verified offline model directory and `--asr-offline` if internet access is limited. For no uv provisioning, add `--whisper-python` with an existing absolute Python executable that already imports faster-whisper. The flags, not ambient environment variables, enforce the chosen ASR download policy across MCP hosts. A named model may still be cached locally; use a verified absolute model to avoid ambiguity. For external runner setup, see [protocol](ASR_RUNNER_PROTOCOL.md). TinyASR is optional and separately licensed; a supported portable native runner for every platform has not yet been verified. Operators may also configure a separately obtained trusted interpreter script (`--asr-runner-script`, e.g. existing Node), but this is an experimental compatibility path rather than bundled support.
 
-## 4. Connect your AI host
+## 4. Optional Persian setup (v0.2.0-beta.1+)
+
+For v0.2.0-beta.1 or later, run `lecture-mcp setup tinyasr --language fa --client codex --data-dir /private/study-data` to review the plan, then add `--yes` to execute. The command checks an existing Node.js executable, retrieves and verifies the optional independent engine and model, runs a local silence test, and prints the host configuration. It does not modify client settings or install system packages. See [online/offline setup and attribution](TINYASR_SETUP.md). This command is not in the earlier v0.1.0-beta.1.
+
+## 5. Connect your AI host
 
 Generate the configuration for your client, **without writing any client setting**:
 
@@ -58,7 +62,7 @@ Copy or merge only the `lecture-mcp` entry into the project's MCP configuration,
 
 Client compatibility is a release gate: successful stdio connection alone does not establish one-request note generation. Codex CLI on Windows has passed a real one-request notebook test; Cursor and Claude templates are offered for evaluation, not a claim of verified native-agent compatibility. An account login or model entitlement may be required by the host; LectureMCP does not add a separate LLM API key.
 
-## 5. Ask for the output
+## 6. Ask for the output
 
 Use an actual authorized recording URL or a ZIP from your university. Do not send the session token to unrelated services. If your AI host sends prompts to a remote model, its data policy applies; consider a local host for private content.
 
@@ -76,7 +80,7 @@ Audio only:
 
 The host should start preparation, obtain the returned lecture ID internally, poll status and retrieve all time windows plus the relevant images/slides. For media output only it should skip ASR, start export and poll until complete. A missing slide, noisy speech, or partial transcription must be clearly disclosed.
 
-## 6. CLI without an AI host
+## 7. CLI without an AI host
 
 ```sh
 ./lecture-mcp prepare --input recording.zip --skip-transcript
@@ -95,6 +99,6 @@ Notes evidence locally (not final prose):
 
 For a direct authorized HTTPS link use `--input` in exactly the same way, quoting the whole URL. Local archive cache keys use file hashes; remote keys exclude transient query tokens. Use `--force-refresh` only for intentional reprocessing. Do not rely on an expired URL when an authorized ZIP is available.
 
-## 7. Check the result
+## 8. Check the result
 
 For exam notes, compare the instructor's explicit statements to cited timestamps, distinguish student questions from instructor statements, and label any AI explanation or exercise solution. For audio/video, a reconstruction from the archive may differ from the original meeting layout. If a slide reference is missing its bytes, do not infer the original slide. See [troubleshooting](TROUBLESHOOTING.md).

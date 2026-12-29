@@ -9,7 +9,7 @@ import zipfile
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 TARGETS=('windows/amd64','linux/amd64','linux/arm64','darwin/amd64','darwin/arm64')
-DOCUMENTS=('LICENSE','THIRD_PARTY.md','README.md','SECURITY.md','CHANGELOG.md','docs/README.fa.md','docs/QUICKSTART.md','docs/TROUBLESHOOTING.md','docs/ASR_RUNNER_PROTOCOL.md','docs/TEST_MATRIX.md','docs/ACCEPTANCE.md','docs/RELEASE_CHECKLIST.md','licenses/go-mcp-sdk-MIT.txt','licenses/jsonschema-go-MIT.txt','licenses/uritemplate-BSD.txt','licenses/go-standard-library-BSD.txt')
+DOCUMENTS=('LICENSE','THIRD_PARTY.md','README.md','SECURITY.md','CHANGELOG.md','docs/README.fa.md','docs/QUICKSTART.md','docs/TROUBLESHOOTING.md','docs/ASR_RUNNER_PROTOCOL.md','docs/TEST_MATRIX.md','docs/ACCEPTANCE.md','docs/RELEASE_CHECKLIST.md','docs/TINYASR_SETUP.md','docs/MCP_REGISTRY.md','licenses/go-mcp-sdk-MIT.txt','licenses/jsonschema-go-MIT.txt','licenses/uritemplate-BSD.txt','licenses/go-standard-library-BSD.txt')
 
 
 def main():

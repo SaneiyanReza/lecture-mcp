@@ -22,3 +22,7 @@ The MIT LectureMCP core provides an engine-agnostic local file protocol and does
 - Go standard library/runtime: [BSD license](licenses/go-standard-library-BSD.txt).
 
 These notices accompany portable archives. Optional separately acquired ASR executables and models are not included.
+
+## Optional integration source (separate license)
+
+The root MIT license applies to the core; the independent source in [integrations/tinyasr](integrations/tinyasr/README.md) is under GPL-3.0-or-later, with the full license in that directory. The opt-in setup downloads pinned official upstream artifacts directly to operator-selected private storage and verifies SHA-256. Core archives do not include the independent runner, TinyASR binaries or model weights. See upstream source and model notices in the integration guide.

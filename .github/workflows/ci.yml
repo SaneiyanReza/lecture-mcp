@@ -18,6 +18,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test integrations/tinyasr/runner.test.cjs packaging/mcpb/launcher.test.cjs
       - run: python -m pip install "numpy>=1.26,<3"
       - run: python scripts/test_pcm.py
       - run: python scripts/test_asr_contract.py
@@ -28,6 +32,7 @@ jobs:
       - run: go vet ./...
       - run: go build -o lecture-mcp${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/lecture-mcp
       - run: python scripts/smoke_mcp.py --binary ./${{ runner.os == 'Windows' && 'lecture-mcp.exe' || 'lecture-mcp' }}
+      - run: python scripts/test_bundle_launcher.py --binary ./${{ runner.os == 'Windows' && 'lecture-mcp.exe' || 'lecture-mcp' }}
 
   media-acceptance:
     name: Synthetic media and MCP acceptance
@@ -47,4 +52,5 @@ jobs:
       - run: python scripts/smoke_mcp.py --binary ./lecture-mcp --media
       - run: python scripts/acceptance_lecture.py --binary ./lecture-mcp
       - run: python scripts/test_cancel_mcp.py --binary ./lecture-mcp
-      - run: python scripts/package_release.py --target linux/amd64 --version 0.1.0-beta.1 --out release-test
+      - run: python scripts/package_release.py --target linux/amd64 --version 0.2.0-beta.1 --out release-test
+      - run: python scripts/package_mcpb.py --version 0.2.0-beta.1 --out mcpb-test

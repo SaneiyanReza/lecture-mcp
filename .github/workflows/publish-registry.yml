@@ -1,0 +1,85 @@
+name: Publish MCP Registry metadata
+
+# A release must have been separately published, reviewed, and tested.
+# No registry publication on push, tag creation, or a pull request.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Exact public GitHub release tag (e.g. v0.2.0-beta.1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository_id == '1515692457' && github.ref == 'refs/heads/main' && github.actor == 'SaneiyanReza'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      GH_TOKEN: ${{ github.token }}
+      MCP_PUBLISHER_VERSION: v1.8.1
+    steps:
+      - name: Verify the exact public release and successful CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          test "$(gh api repos/SaneiyanReza/lecture-mcp --jq '.id')" = 1515692457
+          test "$(gh api repos/SaneiyanReza/lecture-mcp --jq '.private')" = false
+          gh release view "$RELEASE_TAG" --repo SaneiyanReza/lecture-mcp --json isDraft --jq '.isDraft' | grep -qx false
+          sha="$(gh api "repos/SaneiyanReza/lecture-mcp/commits/$RELEASE_TAG" --jq .sha)"
+          test -n "$sha"
+          gh run list --repo SaneiyanReza/lecture-mcp --workflow CI --commit "$sha" --json conclusion,status --jq 'any(.[]; .status == "completed" and .conclusion == "success")' | grep -qx true
+      - name: Download and verify published bundle metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          bundle="lecture-mcp-${version}.mcpb"
+          gh release download "$RELEASE_TAG" --repo SaneiyanReza/lecture-mcp --pattern server.json --pattern "$bundle"
+          python3 - "$version" "$bundle" <<'PY'
+          import hashlib, json, pathlib, sys, zipfile
+          version, bundle = sys.argv[1:]
+          m = json.load(open("server.json", encoding="utf-8"))
+          assert m["name"] == "io.github.SaneiyanReza/lecture-mcp"
+          assert m["repository"]["id"] == "1515692457"
+          assert m["version"] == version
+          expected = f"https://github.com/SaneiyanReza/lecture-mcp/releases/download/v{version}/{bundle}"
+          assert len(m["packages"]) == 1
+          p = m["packages"][0]
+          assert p["registryType"] == "mcpb" and p["transport"] == {"type": "stdio"}
+          assert p["identifier"] == expected
+          assert hashlib.sha256(pathlib.Path(bundle).read_bytes()).hexdigest() == p["fileSha256"]
+          with zipfile.ZipFile(bundle) as z:
+              assert z.testzip() is None
+              assert json.loads(z.read("manifest.json"))["version"] == version
+          print("Public package and metadata verified.")
+          PY
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Verify and extract official registry publisher
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base="https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION"
+          curl --proto '=https' --fail --location --silent --show-error --output "$archive" "$base/$archive"
+          curl --proto '=https' --fail --location --silent --show-error --output "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "$archive"
+          tar xzf "$archive" mcp-publisher
+      - name: Publish reviewed metadata using ephemeral OIDC
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

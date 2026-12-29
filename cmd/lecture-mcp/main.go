@@ -64,6 +64,11 @@ func run(ctx context.Context, args []string) error {
 	case "help", "--help", "-h":
 		_ = usage()
 		return nil
+	case "setup":
+		if len(args) < 2 || args[1] != "tinyasr" {
+			return fmt.Errorf("usage: lecture-mcp setup tinyasr [options]")
+		}
+		return setupTinyASR(ctx, args[2:])
 	case "doctor":
 		f := flag.NewFlagSet("doctor", flag.ContinueOnError)
 		ff := f.String("ffmpeg", "ffmpeg", "FFmpeg executable")
@@ -116,8 +121,23 @@ func run(ctx context.Context, args []string) error {
 		model := f.String("model", "small", "default Whisper model name or verified local directory")
 		var asr lecture.ASRConfig
 		asrFlags(f, &asr)
+		useSetup := f.Bool("use-tinyasr-setup", false, "reuse the verified default TinyASR setup under --data-dir")
+		setupNode := f.String("setup-node", "node", "existing Node executable for verified setup reuse")
 		if e := f.Parse(args[1:]); e != nil {
 			return e
+		}
+		if *useSetup {
+			var found bool
+			var e error
+			asr, found, e = configuredSetupASR(*root, *setupNode, asr)
+			if e != nil {
+				return e
+			}
+			if found {
+				fmt.Fprintln(os.Stderr, "Using verified local Persian TinyASR setup.")
+			} else {
+				fmt.Fprintln(os.Stderr, "No active TinyASR setup; media-only and configured Whisper remain available. No setup download was started.")
+			}
 		}
 		return serve(ctx, *root, *ff, *uv, *model, asr)
 	case "prepare":
@@ -221,6 +241,6 @@ func run(ctx context.Context, args []string) error {
 	}
 }
 func usage() error {
-	fmt.Fprintln(os.Stderr, "Usage: lecture-mcp <doctor|config|prepare|transcribe|export|inspect|content|prompt|serve|version> [options]")
+	fmt.Fprintln(os.Stderr, "Usage: lecture-mcp <setup|doctor|config|prepare|transcribe|export|inspect|content|prompt|serve|version> [options]")
 	return errors.New("choose a command (see README)")
 }

@@ -1,0 +1,4 @@
+# The optional TinyASR setup pins these exact source bytes across operating systems.
+integrations/tinyasr/runner.cjs text eol=lf
+integrations/tinyasr/runner.test.cjs text eol=lf
+integrations/tinyasr/LICENSE text eol=lf

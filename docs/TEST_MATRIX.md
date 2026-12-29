@@ -31,3 +31,11 @@ Run:
     python scripts/test_cancel_mcp.py --binary bin/lecture-mcp
 
 Release gate: no unsupported/unverified features advertised as complete; no classroom material, credentials, tokens or personal paths in the repository; user approval before publishing.
+
+## TinyASR setup and exam-evidence safeguards (next release)
+
+- Dry-run prints a plan with no downloads or writes; explicit consent required.
+- Local verified uncompressed/compressed assets, pinned official HTTPS downloads, checksum and size verification, failed/cancelled/stale setup, no overwrite of corrupted existing install, separate runtime self-test on silence.
+- Windows-compatible line endings for hash-pinned runner source; Node required and checked, not installed. Source tests and Go tests run in the matrix; actual model tests use `scripts/test_setup_tinyasr.py --binary <core> --assets-dir <verified-local-assets>` with separately acquired files, avoiding private recordings in CI.
+- Recognition coverage summary reports recognized interval bounds and longest gaps, not ASR confidence or ground-truth speech coverage. The note template requires evidence coverage, warns that successful processing does not prove complete speech, and avoids retry loops when speech cannot be recognized.
+- Local-online and offline setup tested on Linux; Windows/macOS target builds were cross-compiled. Prior v0.1.0-beta.1 real Windows Codex and Node integration passed; this next-version setup has not yet been executed on native Windows/macOS or through their native AI clients.

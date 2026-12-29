@@ -227,20 +227,21 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 }
 
 type Summary struct {
-	TranscriptEngine   string           `json:"transcript_engine,omitempty"`
-	Speakers           []SpeakerSummary `json:"speakers,omitempty"`
-	TranscriptFocus    string           `json:"transcript_focus,omitempty"`
-	AudioAvailable     bool             `json:"audio_available"`
-	TranscriptState    string           `json:"transcript_state"`
-	ScreenSnapshots    int              `json:"screen_snapshots"`
-	ID                 string           `json:"id"`
-	Title              string           `json:"title"`
-	DurationMS         int64            `json:"duration_ms"`
-	TranscriptSegments int              `json:"transcript_segments"`
-	BoardSnapshots     int              `json:"board_snapshots"`
-	Slides             []Slide          `json:"slides"`
-	Warnings           []string         `json:"warnings"`
-	Directory          string           `json:"directory"`
+	TranscriptEngine    string               `json:"transcript_engine,omitempty"`
+	RecognitionCoverage *RecognitionCoverage `json:"recognition_coverage,omitempty"`
+	Speakers            []SpeakerSummary     `json:"speakers,omitempty"`
+	TranscriptFocus     string               `json:"transcript_focus,omitempty"`
+	AudioAvailable      bool                 `json:"audio_available"`
+	TranscriptState     string               `json:"transcript_state"`
+	ScreenSnapshots     int                  `json:"screen_snapshots"`
+	ID                  string               `json:"id"`
+	Title               string               `json:"title"`
+	DurationMS          int64                `json:"duration_ms"`
+	TranscriptSegments  int                  `json:"transcript_segments"`
+	BoardSnapshots      int                  `json:"board_snapshots"`
+	Slides              []Slide              `json:"slides"`
+	Warnings            []string             `json:"warnings"`
+	Directory           string               `json:"directory"`
 }
 
 func Describe(root string, m Manifest) Summary {
@@ -254,7 +255,7 @@ func Describe(root string, m Manifest) Summary {
 		}
 	}
 	focus, _ := AudioFocus(m.TranscriptFocus)
-	return Summary{TranscriptEngine: m.EvidenceEngine(), Speakers: m.Speakers, TranscriptFocus: focus, AudioAvailable: m.Audio != "", TranscriptState: state, ScreenSnapshots: len(m.Visuals), ID: m.ID, Title: m.Title, DurationMS: m.DurationMS, TranscriptSegments: len(m.Transcript), BoardSnapshots: len(m.Boards), Slides: m.Slides, Warnings: m.Warnings, Directory: dir}
+	return Summary{TranscriptEngine: m.EvidenceEngine(), RecognitionCoverage: coverageOf(m), Speakers: m.Speakers, TranscriptFocus: focus, AudioAvailable: m.Audio != "", TranscriptState: state, ScreenSnapshots: len(m.Visuals), ID: m.ID, Title: m.Title, DurationMS: m.DurationMS, TranscriptSegments: len(m.Transcript), BoardSnapshots: len(m.Boards), Slides: m.Slides, Warnings: m.Warnings, Directory: dir}
 }
 
 type Chunk struct {

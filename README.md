@@ -4,7 +4,7 @@ Turn recorded lectures into exam-ready notes with an MCP-compatible AI agent.
 
 Local-first Go CLI and Model Context Protocol (MCP) server that extracts time-aligned evidence from an authorized Adobe Connect recording. The user's AI agent writes the final study notes, not the extraction engine.
 
-> **Early public beta (v0.1.0-beta.1).** The one-request exam-note workflow has been verified with Codex CLI on Windows using a real authorized Adobe Connect ZIP and a separately configured local Persian ASR engine. CLI evidence extraction is also tested on Linux. Cursor and Claude configuration templates are provided, but their native agent workflows are not independently validated. Adobe Connect formats and permissions vary; review generated notes against source evidence. Other recording providers are not supported yet.
+> **Early public beta.** The one-request exam-note workflow has been verified with Codex CLI on Windows using a real authorized Adobe Connect ZIP and a separately configured local Persian ASR engine. CLI evidence extraction is also tested on Linux. Cursor and Claude configuration templates are provided, but their native agent workflows are not independently validated. Adobe Connect formats and permissions vary; review generated notes against source evidence. Other recording providers are not supported yet.
 
 **For students, teaching assistants and researchers** who already use an MCP-compatible AI host and have authorized recorded classes. For an exam notebook, allow the AI client to read selected evidence. For an audio/video download, no model is required.
 
@@ -19,6 +19,8 @@ Or ask: `Extract only the MP3 from this recording.` The intent selects the proce
 ### What's new compared with a downloader?
 
 A downloader saves files. LectureMCP additionally rebuilds timed board evidence and provides structured local speech, slides and screenshots to an AI agent. The AI host must interpret that evidence; the core does **not** create an exam notebook by itself. Some archives do not include original documents/video, so only available evidence is exposed.
+
+**License scope:** The Go core is MIT; the optional independent runner in `integrations/tinyasr/` is GPL-3.0-or-later and has its own LICENSE. Portable core releases do not bundle that runner or upstream runtime/model assets.
 
 ## Features
 
@@ -50,7 +52,7 @@ A downloader saves files. LectureMCP additionally rebuilds timed board evidence 
 
 ## Download or build
 
-For the first beta, get the Windows x64 or Linux x64 portable core ZIP from [Releases](https://github.com/SaneiyanReza/lecture-mcp/releases/tag/v0.1.0-beta.1). Compare your download's SHA-256 with the provided SHA256SUMS.txt before extracting it. Linux archives retain executable permissions. No Go installation is needed for these binaries. Other platforms can build from source.
+Get a compatible portable core ZIP from [Releases](https://github.com/SaneiyanReza/lecture-mcp/releases). Use v0.2.0-beta.1 or later for TinyASR setup and MCPB. Compare your download's SHA-256 with the provided SHA256SUMS.txt before extracting it. Linux archives retain executable permissions. No Go installation is needed for these binaries. Other platforms can build from source.
 
 ### Build from source
 
@@ -59,6 +61,19 @@ For the first beta, get the Windows x64 or Linux x64 portable core ZIP from [Rel
     go build -o lecture-mcp ./cmd/lecture-mcp
 
 On Windows use an .exe suffix. No database or hosted backend is needed. This is a validation beta, not a stable release.
+
+## Install without cloning the repository
+
+Download the portable binary from Releases; no Go or source checkout is required. Starting with v0.2.0-beta.1, the release includes an optional [MCP Bundle and Registry package](docs/MCP_REGISTRY.md) for hosts that support MCPB. Other clients use the same local stdio server via the printed host configuration.
+
+## Optional Persian TinyASR setup
+
+v0.2.0-beta.1 introduces a one-time, opt-in setup for a separately licensed local Persian speech engine. First inspect the plan; add `--yes` only after reviewing the license and destination:
+
+    lecture-mcp setup tinyasr --language fa --data-dir /private/study-data --client codex
+    lecture-mcp setup tinyasr --language fa --data-dir /private/study-data --client codex --yes
+
+This requires existing compatible Node.js, downloads pinned and hash-verified assets from official sources, runs a local self-test and prints MCP configuration without modifying global settings. See [TinyASR integration and offline setup](docs/TINYASR_SETUP.md). Auto selection uses the external engine for explicitly Persian speech, with Whisper for other languages; a configured engine failure is reported rather than silently replaced. The earlier v0.1.0-beta.1 does not include this setup command.
 
 ## Check setup
 

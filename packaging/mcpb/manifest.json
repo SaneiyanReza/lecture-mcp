@@ -1,0 +1,31 @@
+{
+  "manifest_version": "0.3",
+  "name": "lecture-mcp",
+  "display_name": "LectureMCP",
+  "version": "0.2.0-beta.1",
+  "description": "Extract authorized recorded lecture evidence and help an AI agent create exam notes.",
+  "long_description": "Local-first Adobe Connect archive and ZIP processing. Configure a private data directory and existing FFmpeg. Optional verified Persian TinyASR setup is reused from that directory; no automatic setup or system software install. The AI host generates the final notes and may process selected evidence remotely under its own data policy.",
+  "author": {"name": "SaneiyanReza", "url": "https://github.com/SaneiyanReza"},
+  "repository": {"type": "git", "url": "https://github.com/SaneiyanReza/lecture-mcp"},
+  "homepage": "https://github.com/SaneiyanReza/lecture-mcp",
+  "documentation": "https://github.com/SaneiyanReza/lecture-mcp/blob/main/docs/QUICKSTART.md",
+  "support": "https://github.com/SaneiyanReza/lecture-mcp/issues",
+  "server": {
+    "type": "node",
+    "entry_point": "server/launcher.cjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/launcher.cjs", "--data-dir", "${user_config.data_dir}", "--ffmpeg", "${user_config.ffmpeg}", "--uv", "${user_config.uv}", "--allow-whisper-downloads", "${user_config.allow_whisper_downloads}"]
+    }
+  },
+  "tools_generated": true,
+  "keywords": ["education", "lecture-notes", "adobe-connect", "persian", "tinyasr", "local-first"],
+  "license": "MIT",
+  "compatibility": {"platforms": ["win32", "linux", "darwin"], "runtimes": {"node": ">=24.0.0"}},
+  "user_config": {
+    "data_dir": {"type": "directory", "title": "Private lecture data directory", "description": "Choose an absolute private directory; use the same path for the optional one-time TinyASR setup.", "required": true},
+    "ffmpeg": {"type": "string", "title": "FFmpeg executable", "description": "Existing command on PATH or absolute executable path; required for media.", "default": "ffmpeg"},
+    "uv": {"type": "string", "title": "uv executable", "description": "Existing command on PATH or absolute executable path for optional Whisper.", "default": "uv"},
+    "allow_whisper_downloads": {"type": "boolean", "title": "Allow Whisper dependency and model downloads", "description": "Disabled by default; enable only if you want Whisper to download its own dependencies and weights on first use.", "default": false}
+  }
+}

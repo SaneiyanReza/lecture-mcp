@@ -28,3 +28,9 @@ __pycache__/
 /Courses/
 /courses/
 /.codex/config.toml
+
+# Generated release and registry publication artifacts
+*.mcpb
+/dist-mcpb/
+/mcpb-test/
+/release-test/
