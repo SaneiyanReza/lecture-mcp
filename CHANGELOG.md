@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — v0.3.0-beta.1 candidate
+## 0.3.0-beta.1 (early beta)
 
 - Opt-in multilingual TinyASR setup with independently verified language packs, local TinyLID detection, VAD and offline-by-default operation. Adds one language pack at a time without changing existing setup.
 - Explicit TinyASR engine selection; legacy Persian profile and optional Whisper compatibility retained. Missing packs, mixed-language signals, and uncertain detection report actionable errors, without hidden downloads or fallback.

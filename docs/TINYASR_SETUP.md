@@ -1,6 +1,6 @@
 # TinyASR setup
 
-## Multilingual setup (v0.3 development candidate)
+## Multilingual setup (v0.3.0-beta.1+)
 
 The new profile is separate from the verified Persian v0.2 installation. Review the chosen packs and paths, then confirm explicitly:
 

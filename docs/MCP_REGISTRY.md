@@ -6,11 +6,11 @@ LectureMCP remains a local stdio server. The MCP Registry provides discovery met
 
 Run from the source checkout using existing Go and Python:
 
-    python3 scripts/package_mcpb.py --out dist-mcpb --version 0.2.0-beta.1
+    python3 scripts/package_mcpb.py --out dist-mcpb --version 0.3.0-beta.1
 
 The script generates a single multi-platform, dependency-free Node launcher bundle with native Go core binaries (Windows x64, Linux x64/arm64, macOS x64/arm64) and a matching `server.json`. It includes MIT core notices and excludes the independent GPL runner, model weights, WASM and user data. The hash is computed on the final bundle. It does not publish or update settings.
 
-Install the bundle only in a compatible host supporting MCPB. Choose an absolute private data directory, specify an existing FFmpeg path if needed, and optionally run TinyASR setup using the same data directory and portable CLI. The launcher checks/reuses the verified setup but never downloads software at startup. Not all MCP hosts support MCPB; use printed config from the portable core for other clients.
+Install the bundle only in a compatible host supporting MCPB. Choose an absolute private data directory, specify an existing FFmpeg path if needed, and optionally run multilingual TinyASR setup using the same data directory and portable CLI. The launcher checks/reuses the verified setup but never downloads software at startup. Not all MCP hosts support MCPB; use printed config from the portable core for other clients.
 
 ## Publish only after release verification
 

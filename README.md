@@ -6,7 +6,7 @@ LectureMCP is an open-source, local-first toolkit and Model Context Protocol (MC
 
 [Download a release](https://github.com/SaneiyanReza/lecture-mcp/releases) | [Quickstart](docs/QUICKSTART.md) | [راهنمای فارسی](docs/README.fa.md) | [Troubleshooting](docs/TROUBLESHOOTING.md)
 
-> **v0.3 development candidate:** the multilingual setup below requires the new binary; v0.2.0-beta.1 still supports the original Persian-only setup. **Early beta:** Adobe Connect is the supported recording provider. The end-to-end note workflow has been tested with Codex CLI on Windows. Cursor and Claude configuration templates are available, but full native-agent workflows have not been independently validated. Always review exam-critical details against the source.
+> **v0.3.0-beta.1:** multilingual TinyASR setup is available alongside the legacy Persian profile and optional Whisper. **Early beta:** Adobe Connect is the supported recording provider. The end-to-end note workflow has been tested with Codex CLI on Windows. Cursor and Claude configuration templates are available, but full native-agent workflows have not been independently validated. Always review exam-critical details against the source.
 
 ## What can I do with it?
 

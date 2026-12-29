@@ -4,29 +4,29 @@ Choose media extraction or study material. LectureMCP runs locally; only the AI 
 
 ## 1. Get the portable binary
 
-Download the appropriate ZIP from [v0.2.0-beta.1 Releases](https://github.com/SaneiyanReza/lecture-mcp/releases/tag/v0.2.0-beta.1): Windows x64, Linux x64/ARM64, or macOS Intel/Apple Silicon. Check its SHA-256 against SHA256SUMS.txt via `Get-FileHash <zip>` on Windows, `sha256sum <zip>` on Linux or `shasum -a 256 <zip>` on macOS. Extract it and open a terminal in the directory. No Go, clone or build is required.
+Download the appropriate ZIP from [v0.3.0-beta.1 Releases](https://github.com/SaneiyanReza/lecture-mcp/releases/tag/v0.3.0-beta.1): Windows x64, Linux x64/ARM64, or macOS Intel/Apple Silicon. Check its SHA-256 against SHA256SUMS.txt via `Get-FileHash <zip>` on Windows, `sha256sum <zip>` on Linux or `shasum -a 256 <zip>` on macOS. Extract it and open a terminal in the directory. No Go, clone or build is required.
 
 For source development only: Go 1.24.4+, then `go build -o lecture-mcp ./cmd/lecture-mcp` (use `.exe` on Windows).
 
 ## 2. Choose your workflow and dependencies
 
 - **Media only:** FFmpeg; FFprobe for original-screen MP4. Skip ASR and the MCP host if using the CLI.
-- **Persian notes:** FFmpeg, existing compatible Node.js (Node 24 tested), optional TinyASR setup, compatible AI host. Python/uv are not required for TinyASR itself.
-- **Multilingual notes:** FFmpeg, Whisper via uv or existing Python/faster-whisper, and a compatible AI host.
+- **Notes with multilingual TinyASR:** FFmpeg, existing compatible Node.js (Node 24 tested), the selected language packs, and a compatible AI host. Python/uv are not required for TinyASR itself.
+- **Optional alternative:** FFmpeg, Whisper via uv or existing Python/faster-whisper, and a compatible AI host.
 
 Use existing trusted absolute paths instead of changing PATH. `pdftotext` is optional. `lecture-mcp doctor` checks presence offline, not runtime/GPU/model accuracy. It may show optional tools as missing. For Whisper GPU acceleration, see the [faster-whisper GPU requirements](https://github.com/SYSTRAN/faster-whisper#gpu); a driver alone is not sufficient.
 
 ## 3. Generate the correct MCP configuration
 
-### TinyASR option for Persian (v0.2; multilingual candidate note)
+### Multilingual TinyASR (recommended)
 
-With the v0.3 development candidate, add `--multilingual --language fa,en` instead of `--language fa` to install explicit Persian and English model packs. Repeat setup for other languages when needed. The generated profile automatically selects an installed pack for known speech or uses local TinyLID for unknown speech. If confidence is low or a pack is absent it reports the issue. No inference-time downloads. The original v0.2 instructions below remain valid for the released beta.
+Install only the speech languages you need. The example installs Persian and English; repeat setup for other languages when needed. The generated profile automatically selects an installed pack for known speech or uses local TinyLID for unknown speech. If confidence is low or a pack is absent it reports the issue. No inference-time downloads. For the legacy Persian-only setup, see the dedicated setup guide.
 
 Windows PowerShell:
 
 ```powershell
-.\lecture-mcp.exe setup tinyasr --language fa --client codex --data-dir 'D:\MyStudyData'
-.\lecture-mcp.exe setup tinyasr --language fa --client codex --data-dir 'D:\MyStudyData' --yes
+.\lecture-mcp.exe setup tinyasr --multilingual --language fa,en --client codex --data-dir 'D:\MyStudyData'
+.\lecture-mcp.exe setup tinyasr --multilingual --language fa,en --client codex --data-dir 'D:\MyStudyData' --yes
 ```
 
 On Linux/macOS use `./lecture-mcp` and an absolute private data directory. The plan makes no writes; `--yes` authorizes pinned, hash-verified public asset downloads and writes to the chosen directory. It checks existing Node, verifies the runner/model, runs a local silence self-test and prints the MCP entry. This does not mutate system or client settings. If dependencies are not on PATH, pass their absolute existing paths using `--node` and `--ffmpeg`. See [online/offline TinyASR setup](TINYASR_SETUP.md).
@@ -55,7 +55,7 @@ Use a valid authorized Adobe Connect URL or local ZIP:
 
 > This recording is taught in Persian. Use LectureMCP to write concise Persian exam notes, with instructor emphasis, worked examples, assigned exercises and timestamped board/slide evidence: <recording>.
 
-For an English lecture with Persian notes, say the spoken language is English. When the language is unknown, the host may use `language=auto` (Whisper). The selected engine is shown in `transcript_engine`. See the [engine selection table](../README.md#how-speech-to-text-engine-selection-works).
+For an English lecture with Persian notes, say the spoken language is English. When the language is unknown, `language=auto` uses local TinyLID with the multilingual profile, then a verified installed pack. Without that profile, the configured legacy engine or Whisper policy applies. The selected engine and TinyASR language/pack provenance are shown in status. See the [engine selection table](../README.md#how-speech-to-text-engine-selection-works).
 
 Other tasks:
 
