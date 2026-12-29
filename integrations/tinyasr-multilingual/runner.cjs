@@ -55,10 +55,11 @@ function resolvePack(catalog, input) {
   if(hits.length!==1)throw new Error('unsupported or ambiguous TinyASR spoken language: '+input+'; choose an explicit supported language or Whisper');
   return {pack:hits[0],language:hits[0].languages.find(c=>c.toLowerCase()===lang)};
 }
+function codedError(code,message,metadata={}) { const e=new Error(message);e.code=code;e.metadata=metadata;return e; }
 function chooseLanguage(guesses) {
   const strong=guesses.filter(g=>g.speech>=3 && g.best.p>=0.60 && g.best.p-g.second>=0.20 && g.best.language!=='other');
-  if(!strong.length)throw new Error('spoken language uncertain or insufficient speech; specify the spoken language explicitly');
-  if(new Set(strong.map(g=>g.best.language)).size>1)throw new Error('conflicting spoken languages detected; specify the primary spoken language explicitly');
+  if(!strong.length)throw codedError('language_uncertain','spoken language uncertain or insufficient speech; specify the spoken language explicitly');
+  if(new Set(strong.map(g=>g.best.language)).size>1)throw codedError('mixed_language','conflicting spoken languages detected; specify the primary spoken language explicitly');
   const best=strong.reduce((a,b)=>a.best.p>b.best.p?a:b);
   return {language:best.best.language,confidence:best.best.p};
 }
@@ -90,7 +91,7 @@ function main(){const args=flags(process.argv.slice(2)),model=args.get('--model'
   try {fd=fs.openSync(input,'r');const info=wavInfo(fd);let lang=args.get('--language').trim(),confidence=null;if(lang===''||lang.toLowerCase()==='auto'){const d=detectLanguage(x,runtime,catalog,fd,info);lang=d.language;confidence=d.confidence;}
     const selected=resolvePack(catalog,lang),pack=selected.pack;lang=selected.language;const modelPath=path.join(model,'packs',pack.file.slice(0,-7),pack.file);
     const meta={detected_language:lang,language_confidence:confidence,model_pack:pack.file};atomicJSON(progress,{...meta,segments:0,last_end_ms:0});
-    if(!fs.existsSync(modelPath))throw new Error('TinyASR language pack not installed ('+lang+'); run setup tinyasr with this spoken language and the same data directory (no automatic downloads)');
+    if(!fs.existsSync(modelPath))throw codedError('pack_missing','TinyASR language pack not installed ('+lang+'); run setup tinyasr --multilingual with this spoken language and the same data directory (no automatic downloads)',meta);
     m=put(verifiedBytes(modelPath,pack));v=put(verifiedBytes(path.join(runtime,'silero_vad.onnx.gz'),catalog.common['silero_vad.onnx.gz'],32<<20));e=put(new Uint8Array(512));l=put(enc.encode(lang+'\0'));loaded=x.tinyasr_load(m[0],m[1],v[0],v[1],e[0],e[1]);if(!loaded)throw new Error(str(e[0]));free(m);m=null;free(v);v=null;
     const beam=Math.max(1,Math.min(8,Number(process.env.LECTURE_ASR_BEAM)||4));file=x.tinyasr_file_new(loaded,l[0],beam,e[0],e[1]);if(!file)throw new Error(str(e[0]));
     let pos=info.pos,left=info.bytes,nextCheckpoint=20;const segments=[];const checkpoint=()=>{atomicJSON(partial,segments);atomicJSON(progress,{...meta,segments:segments.length,last_end_ms:segments.length?segments[segments.length-1].end_ms:0});};const drain=()=>{let p;while((p=x.tinyasr_file_next(file))!==0){const w=JSON.parse(str(p));if(!Array.isArray(w))throw new Error('invalid word result');appendWords(w,info.duration,segments);}};checkpoint();
@@ -98,5 +99,5 @@ function main(){const args=flags(process.argv.slice(2)),model=args.get('--model'
     x.tinyasr_file_finish(file);drain();checkpoint();atomicJSON(output,segments);console.error(`TinyASR WASM API 10 language=${lang} pack=${pack.file} segments=${segments.length}`);
   }finally{if(fd>=0)fs.closeSync(fd);if(file)x.tinyasr_file_free(file);if(loaded)x.tinyasr_free(loaded);free(m);free(v);free(e);free(l);}
 }
-if(require.main===module){try{main()}catch(e){console.error('local TinyASR WASM failed: '+e.message);process.exitCode=1;}}
+if(require.main===module){try{main()}catch(e){try{const a=flags(process.argv.slice(2));if(['language_uncertain','mixed_language','pack_missing'].includes(e.code))atomicJSON(a.get('--progress-path'),{...e.metadata,error_code:e.code,segments:0,last_end_ms:0});}catch{}console.error('local TinyASR WASM failed: '+e.message);process.exitCode=1;}}
 module.exports={flags,wavInfo,appendWords,atomicJSON,readCatalog,resolvePack,chooseLanguage,verifiedBytes};

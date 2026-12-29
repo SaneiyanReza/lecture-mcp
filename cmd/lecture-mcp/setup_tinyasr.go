@@ -144,7 +144,7 @@ func prepareSetupAsset(ctx context.Context, client *http.Client, stage string, a
 	}
 	dest := filepath.Join(stage, a.Name)
 	local := opt.AssetsDir
-	if a.Name == "runner.cjs" || a.Name == "LICENSE" {
+	if a.Name == "runner.cjs" || a.Name == "LICENSE" || a.Name == "catalog.json" {
 		local = opt.RunnerDir
 	}
 	if local != "" {

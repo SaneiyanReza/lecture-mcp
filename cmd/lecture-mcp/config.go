@@ -9,7 +9,7 @@ import (
 )
 
 // Generate a copy-paste configuration, without writing or merging any client settings.
-func configText(client, executable, data, ffmpeg, uv, model, engine, runner, externalModel, whisperPython, runnerScript string, offline bool) (string, error) {
+func configText(client, executable, data, ffmpeg, uv, model, engine, runner, externalModel, whisperPython, runnerScript string, offline bool, preferExternal ...bool) (string, error) {
 	if !filepath.IsAbs(executable) || !filepath.IsAbs(data) {
 		return "", fmt.Errorf("executable and data directory must be absolute paths")
 	}
@@ -18,11 +18,14 @@ func configText(client, executable, data, ffmpeg, uv, model, engine, runner, ext
 			return "", fmt.Errorf("ASR executable/model paths must be absolute")
 		}
 	}
-	if engine != "auto" && engine != "whisper" && engine != "external" {
-		return "", fmt.Errorf("asr-engine must be auto, whisper, or external")
+	if engine != "auto" && engine != "whisper" && engine != "external" && engine != "tinyasr" {
+		return "", fmt.Errorf("asr-engine must be auto, tinyasr, whisper, or external")
 	}
-	if engine == "external" && runner == "" {
+	if (engine == "external" || engine == "tinyasr") && runner == "" {
 		return "", fmt.Errorf("external engine needs --asr-runner")
+	}
+	if engine == "tinyasr" && (len(preferExternal) == 0 || !preferExternal[0] || runnerScript == "") {
+		return "", fmt.Errorf("tinyasr engine requires configured multilingual profile")
 	}
 	if runnerScript != "" && runner == "" {
 		return "", fmt.Errorf("--asr-runner-script needs --asr-runner")
@@ -35,6 +38,12 @@ func configText(client, executable, data, ffmpeg, uv, model, engine, runner, ext
 		if v[1] != "" {
 			args = append(args, v[0], v[1])
 		}
+	}
+	if len(preferExternal) > 0 && preferExternal[0] {
+		if runner == "" || runnerScript == "" {
+			return "", fmt.Errorf("multilingual auto requires configured runner/script")
+		}
+		args = append(args, "--prefer-external-auto")
 	}
 	if offline {
 		args = append(args, "--asr-offline")

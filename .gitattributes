@@ -7,3 +7,5 @@ integrations/tinyasr-multilingual/runner.cjs text eol=lf
 integrations/tinyasr-multilingual/runner.test.cjs text eol=lf
 integrations/tinyasr-multilingual/catalog.json text eol=lf
 integrations/tinyasr-multilingual/LICENSE text eol=lf
+
+cmd/lecture-mcp/tinyasr_multilingual_catalog.json text eol=lf

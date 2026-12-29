@@ -31,22 +31,31 @@ type Slide struct {
 	Name     string `json:"name"`
 	Path     string `json:"path"`
 }
+type TranscriptProvenance struct {
+	Variant            string   `json:"variant,omitempty"`
+	RequestedLanguage  string   `json:"requested_language,omitempty"`
+	DetectedLanguage   string   `json:"detected_language,omitempty"`
+	LanguageConfidence *float64 `json:"language_confidence,omitempty"`
+	ModelPack          string   `json:"model_pack,omitempty"`
+}
+
 type Manifest struct {
-	Speakers          []SpeakerSummary `json:"speakers,omitempty"`
-	TranscriptEngine  string           `json:"transcript_engine,omitempty"`
-	TranscriptFocus   string           `json:"transcript_focus,omitempty"`
-	SourceFingerprint string           `json:"source_fingerprint,omitempty"`
-	TranscriptState   string           `json:"transcript_state,omitempty"`
-	Visuals           []VisualFrame    `json:"visuals"`
-	ID                string           `json:"id"`
-	Provider          string           `json:"provider"`
-	Title             string           `json:"title"`
-	DurationMS        int64            `json:"duration_ms"`
-	Transcript        []Segment        `json:"transcript"`
-	Boards            []Board          `json:"boards"`
-	Slides            []Slide          `json:"slides"`
-	Warnings          []string         `json:"warnings"`
-	Audio             string           `json:"audio,omitempty"`
+	TranscriptProvenance *TranscriptProvenance `json:"transcript_provenance,omitempty"`
+	Speakers             []SpeakerSummary      `json:"speakers,omitempty"`
+	TranscriptEngine     string                `json:"transcript_engine,omitempty"`
+	TranscriptFocus      string                `json:"transcript_focus,omitempty"`
+	SourceFingerprint    string                `json:"source_fingerprint,omitempty"`
+	TranscriptState      string                `json:"transcript_state,omitempty"`
+	Visuals              []VisualFrame         `json:"visuals"`
+	ID                   string                `json:"id"`
+	Provider             string                `json:"provider"`
+	Title                string                `json:"title"`
+	DurationMS           int64                 `json:"duration_ms"`
+	Transcript           []Segment             `json:"transcript"`
+	Boards               []Board               `json:"boards"`
+	Slides               []Slide               `json:"slides"`
+	Warnings             []string              `json:"warnings"`
+	Audio                string                `json:"audio,omitempty"`
 }
 type Options struct {
 	ASR            ASRConfig

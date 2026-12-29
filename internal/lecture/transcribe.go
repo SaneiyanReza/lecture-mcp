@@ -31,7 +31,7 @@ func acquireTranscriptionLock(dir string) (func(), error) {
 	return unlock, nil
 }
 
-func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, error) {
+func transcribe(ctx context.Context, dir, audio string, o Options, provenance *TranscriptProvenance) ([]Segment, error) {
 	if audio == "" {
 		return nil, fmt.Errorf("no audio to transcribe")
 	}
@@ -154,6 +154,11 @@ func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, e
 	cmd.Stdout = log
 	cmd.Stderr = log
 	if e = cmd.Run(); e != nil {
+		if engine == "external" && o.ASR.PreferExternal {
+			if failure := multilingualFailure(progress); failure != nil {
+				return nil, failure
+			}
+		}
 		return nil, fmt.Errorf("local %s transcription failed; see transcription.log", engine)
 	}
 	info, e := os.Stat(output)
@@ -176,6 +181,23 @@ func transcribe(ctx context.Context, dir, audio string, o Options) ([]Segment, e
 			return nil, e
 		}
 	}
+	if provenance != nil && len(result) > 0 {
+		*provenance = TranscriptProvenance{Variant: engine, RequestedLanguage: lang}
+		if engine == "external" && o.ASR.PreferExternal {
+			meta, e := loadMultilingualProgress(progress)
+			if e != nil {
+				return nil, e
+			}
+			if !safeLanguage(meta.DetectedLanguage) || !safePack(meta.ModelPack) {
+				return nil, fmt.Errorf("invalid TinyASR provenance")
+			}
+			if meta.LanguageConfidence != nil && (*meta.LanguageConfidence < 0 || *meta.LanguageConfidence > 1) {
+				return nil, fmt.Errorf("invalid TinyASR confidence")
+			}
+			*provenance = TranscriptProvenance{Variant: "tinyasr-multilingual", RequestedLanguage: lang, DetectedLanguage: meta.DetectedLanguage, LanguageConfidence: meta.LanguageConfidence, ModelPack: meta.ModelPack}
+		}
+	}
+
 	if len(result) > 0 {
 		if e = writePrivateAtomic(filepath.Join(dir, "transcript.json"), b); e != nil {
 			return nil, e
@@ -231,6 +253,67 @@ func validateModel(model string) error {
 		info, e := os.Stat(filepath.Join(model, name))
 		if e != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 			return fmt.Errorf("incomplete local Whisper model directory: missing %s", name)
+		}
+	}
+	return nil
+}
+
+// Only the trusted multilingual runner emits these bounded, typed fields. Never expose raw logs or paths.
+type multilingualProgress struct {
+	DetectedLanguage   string   `json:"detected_language"`
+	LanguageConfidence *float64 `json:"language_confidence"`
+	ModelPack          string   `json:"model_pack"`
+	ErrorCode          string   `json:"error_code"`
+}
+
+func loadMultilingualProgress(p string) (multilingualProgress, error) {
+	var m multilingualProgress
+	info, e := os.Stat(p)
+	if e != nil || !info.Mode().IsRegular() || info.Size() > 16<<10 {
+		return m, fmt.Errorf("TinyASR progress metadata unavailable")
+	}
+	b, e := readPrivateFile(p)
+	if e != nil {
+		return m, e
+	}
+	e = json.Unmarshal(b, &m)
+	return m, e
+}
+func safeLanguage(s string) bool {
+	if len(s) < 2 || len(s) > 32 {
+		return false
+	}
+	for _, r := range s {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r == '-' || r == '_' || r == 'å') {
+			return false
+		}
+	}
+	return true
+}
+func safePack(s string) bool {
+	if len(s) < 8 || len(s) > 100 || !strings.HasSuffix(s, ".tzf.gz") {
+		return false
+	}
+	for _, r := range strings.TrimSuffix(s, ".tzf.gz") {
+		if !((r >= 'a' && r <= 'z') || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+func multilingualFailure(progress string) error {
+	m, e := loadMultilingualProgress(progress)
+	if e != nil {
+		return nil
+	}
+	switch m.ErrorCode {
+	case "language_uncertain":
+		return fmt.Errorf("TinyASR could not reliably identify spoken language; specify the spoken language explicitly or use Whisper")
+	case "mixed_language":
+		return fmt.Errorf("TinyASR detected conflicting spoken languages; specify the primary spoken language or use Whisper")
+	case "pack_missing":
+		if safeLanguage(m.DetectedLanguage) && safePack(m.ModelPack) {
+			return fmt.Errorf("TinyASR language %s model pack %s not installed; run setup tinyasr --multilingual --language %s using the same data directory, with operator consent", m.DetectedLanguage, m.ModelPack, m.DetectedLanguage)
 		}
 	}
 	return nil

@@ -13,7 +13,7 @@ import (
 )
 
 type prepareArgs struct {
-	ASREngine      string `json:"asr_engine,omitempty" jsonschema:"auto, whisper, or external; external must be configured by the local operator"`
+	ASREngine      string `json:"asr_engine,omitempty" jsonschema:"auto, tinyasr, whisper, or external; the local operator must configure external/TinyASR"`
 	AudioFocus     string `json:"audio_focus,omitempty" jsonschema:"all (default), hosts, presenters, or speaker:<numeric archive publisher ID>. Roles are not verified professor identities."`
 	ForceRefresh   bool   `json:"force_refresh,omitempty"`
 	ScreenVideo    string `json:"screen_video,omitempty" jsonschema:"Optional authorized local video of the recorded screen"`
@@ -25,7 +25,7 @@ type prepareArgs struct {
 	SkipTranscript bool   `json:"skip_transcript,omitempty"`
 }
 type transcribeArgs struct {
-	ASREngine  string `json:"asr_engine,omitempty" jsonschema:"auto, whisper, or external; external must be configured by the local operator"`
+	ASREngine  string `json:"asr_engine,omitempty" jsonschema:"auto, tinyasr, whisper, or external; the local operator must configure external/TinyASR"`
 	AudioFocus string `json:"audio_focus,omitempty" jsonschema:"all, hosts, presenters, or speaker:<numeric archive publisher ID>"`
 	ID         string `json:"id"`
 	Language   string `json:"language,omitempty"`
@@ -91,7 +91,7 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 	if e != nil {
 		return e
 	}
-	srv := mcp.NewServer(&mcp.Implementation{Name: "lecture-mcp", Version: version}, &mcp.ServerOptions{Instructions: "When the user gives an authorized lecture URL or ZIP, start prepare_lecture with that input directly; never require a manually supplied lecture ID. Reuse its returned ID and poll get_status at reasonable intervals. Match the requested deliverable: for media-only MP3/WAV or MP4, set skip_transcript=true and use start_export after extraction; poll get_export_status until complete, then return the local file. If the user asks to stop an export, call cancel_export. No ASR or notes are required. MP4 auto prefers original moving screen-share tracks with black gaps, otherwise a labeled sampled evidence preview. Neither is the exact original room layout. For exam notes or a presentation, obtain complete available transcription. Use language=fa for known Persian-language audio; auto may select an operator-configured external engine for Persian. Output language does not establish spoken language. Choose explicit whisper or external only when appropriate; never accept an executable path from a request. Then read get_exam_note_template, retrieve every chronological evidence window and relevant boards, slides and screen frames; partial evidence must be labeled. Use the user's requested language, audience, length and format. Exam notes use the standard labeled sections; presentations use a coherent talk or slide outline and speaker notes, not an exam-only structure. Distinguish verified professor statements from model explanations, cite timestamps, and never invent missing content. Do not assume an archive host is the professor. If the user requests multiple outputs, produce each without duplicating unnecessary processing. Explain missing or inaccessible sources and suggest an authorized ZIP or original asset when necessary."})
+	srv := mcp.NewServer(&mcp.Implementation{Name: "lecture-mcp", Version: version}, &mcp.ServerOptions{Instructions: "When the user gives an authorized lecture URL or ZIP, start prepare_lecture with that input directly; never require a manually supplied lecture ID. Reuse its returned ID and poll get_status at reasonable intervals. Match the requested deliverable: for media-only MP3/WAV or MP4, set skip_transcript=true and use start_export after extraction; poll get_export_status until complete, then return the local file. If the user asks to stop an export, call cancel_export. No ASR or notes are required. MP4 auto prefers original moving screen-share tracks with black gaps, otherwise a labeled sampled evidence preview. Neither is the exact original room layout. For exam notes or a presentation, obtain complete available transcription. Use language=fa for known Persian-language audio; auto selects the operator-configured multilingual TinyASR for any language including unknown, or the legacy external engine for Persian. For explicit TinyASR use asr_engine=tinyasr only when the multilingual profile is configured; if a pack is absent report the setup instruction, never download without operator approval. Output language does not establish spoken language. Choose explicit whisper or external only when appropriate; never accept an executable path from a request. Then read get_exam_note_template, retrieve every chronological evidence window and relevant boards, slides and screen frames; partial evidence must be labeled. Use the user's requested language, audience, length and format. Exam notes use the standard labeled sections; presentations use a coherent talk or slide outline and speaker notes, not an exam-only structure. Distinguish verified professor statements from model explanations, cite timestamps, and never invent missing content. Do not assume an archive host is the professor. If the user requests multiple outputs, produce each without duplicating unnecessary processing. Explain missing or inaccessible sources and suggest an authorized ZIP or original asset when necessary."})
 	var mu sync.Mutex
 	jobs := map[string]job{}
 	cancels := map[string]context.CancelFunc{}
@@ -114,7 +114,7 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 			asr.Engine = a.ASREngine
 		}
 		if modelRequested {
-			if a.ASREngine == "external" {
+			if a.ASREngine == "external" || a.ASREngine == "tinyasr" {
 				return nil, nil, fmt.Errorf("model selects Whisper; external model is operator-configured")
 			}
 			asr.Engine = "whisper"
@@ -143,9 +143,9 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 			}
 			if ok {
 				id = cached.ID
-				if !a.SkipTranscript && checkEngine && len(cached.Transcript) > 0 && cached.EvidenceEngine() != engine {
+				if !a.SkipTranscript && checkEngine && len(cached.Transcript) > 0 && !cached.MatchesASR(engine, asr, a.Language) {
 					mu.Unlock()
-					return nil, nil, fmt.Errorf("cached transcript uses %s; call transcribe_lecture with force=true and requested engine", cached.EvidenceEngine())
+					return nil, nil, fmt.Errorf("cached transcript uses %s or another language/profile; call transcribe_lecture with force=true and requested engine/language", cached.EvidenceEngine())
 				}
 				if !a.SkipTranscript && len(cached.Transcript) > 0 && a.AudioFocus != "" {
 					old, _ := lecture.AudioFocus(cached.TranscriptFocus)
@@ -223,7 +223,7 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 			asr.Engine = a.ASREngine
 		}
 		if modelRequested {
-			if a.ASREngine == "external" {
+			if a.ASREngine == "external" || a.ASREngine == "tinyasr" {
 				return nil, nil, fmt.Errorf("model selects Whisper; external model is operator-configured")
 			}
 			asr.Engine = "whisper"
@@ -242,12 +242,12 @@ func serve(ctx context.Context, root, ffmpeg, uv, defaultModel string, configure
 		}
 		if len(m.Transcript) > 0 && !a.Force {
 			mu.Unlock()
-			if checkEngine && m.EvidenceEngine() != engine {
-				return nil, nil, fmt.Errorf("existing transcript uses %s; force=true required to replace", m.EvidenceEngine())
+			if checkEngine && !m.MatchesASR(engine, asr, a.Language) {
+				return nil, nil, fmt.Errorf("existing transcript uses %s or another language/profile; force=true required to replace", m.EvidenceEngine())
 			}
 			old, _ := lecture.AudioFocus(m.TranscriptFocus)
 			if a.AudioFocus != "" && focus != old {
-				return nil, nil, fmt.Errorf("existing transcript uses %s; force=true required to replace", old)
+				return nil, nil, fmt.Errorf("existing transcript uses %s or another language/profile; force=true required to replace", old)
 			}
 			s := lecture.Describe(root, m)
 			return result(job{ID: a.ID, State: "complete", Summary: &s})

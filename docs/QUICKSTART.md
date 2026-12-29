@@ -18,7 +18,9 @@ Use existing trusted absolute paths instead of changing PATH. `pdftotext` is opt
 
 ## 3. Generate the correct MCP configuration
 
-### TinyASR option for Persian
+### TinyASR option for Persian (v0.2; multilingual candidate note)
+
+With the v0.3 development candidate, add `--multilingual --language fa,en` instead of `--language fa` to install explicit Persian and English model packs. Repeat setup for other languages when needed. The generated profile automatically selects an installed pack for known speech or uses local TinyLID for unknown speech. If confidence is low or a pack is absent it reports the issue. No inference-time downloads. The original v0.2 instructions below remain valid for the released beta.
 
 Windows PowerShell:
 

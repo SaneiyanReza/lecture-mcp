@@ -4,9 +4,9 @@
 
 LectureMCP is an open-source, local-first toolkit and Model Context Protocol (MCP) server for authorized Adobe Connect recordings. Give your agent a recording link or ZIP, and ask for study notes, solved exercises, presentation material, or audio/video exports.
 
-[Download v0.2.0-beta.1](https://github.com/SaneiyanReza/lecture-mcp/releases/tag/v0.2.0-beta.1) | [Quickstart](docs/QUICKSTART.md) | [راهنمای فارسی](docs/README.fa.md) | [Troubleshooting](docs/TROUBLESHOOTING.md)
+[Download a release](https://github.com/SaneiyanReza/lecture-mcp/releases) | [Quickstart](docs/QUICKSTART.md) | [راهنمای فارسی](docs/README.fa.md) | [Troubleshooting](docs/TROUBLESHOOTING.md)
 
-> **Early public beta:** Adobe Connect is the supported recording provider. The end-to-end note workflow has been tested with Codex CLI on Windows. Cursor and Claude configuration templates are available, but full native-agent workflows have not been independently validated. Always review exam-critical details against the source.
+> **v0.3 development candidate:** the multilingual setup below requires the new binary; v0.2.0-beta.1 still supports the original Persian-only setup. **Early beta:** Adobe Connect is the supported recording provider. The end-to-end note workflow has been tested with Codex CLI on Windows. Cursor and Claude configuration templates are available, but full native-agent workflows have not been independently validated. Always review exam-critical details against the source.
 
 ## What can I do with it?
 
@@ -24,7 +24,7 @@ Unlike a conventional downloader, LectureMCP exposes the lecture's recoverable t
 
 ### 1. Download the executable
 
-Select the portable ZIP for your operating system from [Releases](https://github.com/SaneiyanReza/lecture-mcp/releases/tag/v0.2.0-beta.1).
+Select the portable ZIP for your operating system from [Releases](https://github.com/SaneiyanReza/lecture-mcp/releases).
 
 | OS | Asset suffix |
 | --- | --- |
@@ -39,21 +39,21 @@ Choose only what you need:
 | Workflow | Prerequisites |
 | --- | --- |
 | Audio/video extraction | FFmpeg; FFprobe for original-screen MP4 |
-| Persian study notes (TinyASR) | FFmpeg, existing compatible Node.js, an MCP-compatible AI client |
-| Multilingual notes (Whisper) | FFmpeg, uv or an existing Python environment with faster-whisper, a Whisper model, an MCP-compatible AI client |
+| Study notes (multilingual TinyASR) | FFmpeg, existing compatible Node.js, an MCP-compatible AI client |
+| Optional Whisper compatibility/alternative | FFmpeg, uv or an existing Python environment with faster-whisper, a Whisper model, an MCP-compatible AI client |
 
 `pdftotext` is optional for PDF text. The core does not bundle FFmpeg, Node.js, Python, or model weights. Node.js 24 was tested for the TinyASR WASM runner. Run `lecture-mcp doctor` to check prerequisites without downloading anything; presence checks do not prove model or GPU functionality.
 
 ### 2. Connect your AI client
 
-**Persian speech (optional one-time TinyASR setup):** in Windows PowerShell, use your own private data directory:
+**Multilingual TinyASR (recommended candidate setup):** in Windows PowerShell, use your own private data directory:
 
 ```powershell
-.\lecture-mcp.exe setup tinyasr --language fa --client codex --data-dir 'D:\MyStudyData'
-.\lecture-mcp.exe setup tinyasr --language fa --client codex --data-dir 'D:\MyStudyData' --yes
+.\lecture-mcp.exe setup tinyasr --multilingual --language fa,en --client codex --data-dir 'D:\MyStudyData'
+.\lecture-mcp.exe setup tinyasr --multilingual --language fa,en --client codex --data-dir 'D:\MyStudyData' --yes
 ```
 
-The first command only shows the plan. Run the second after reviewing the destination and license. Setup downloads pinned, hash-verified public runtime/model assets and the separate runner source, runs a local self-test, and prints your MCP configuration. It does not install system packages or change client settings. Set `--node` or `--ffmpeg` to an existing absolute executable path if needed.
+The first command only shows the plan. Run the second after reviewing the destination and license. Setup downloads pinned, hash-verified public runtime and only the selected language packs (example: Persian and English), plus the separate runner source; it runs local self-tests and prints MCP configuration. Repeat with another supported language and the same data directory to add a pack without reinstalling the previous ones. For Persian only choose `--language fa`. No download starts during inference. It does not install system packages or change client settings. Set `--node` or `--ffmpeg` to an existing absolute executable path if needed.
 
 **Whisper instead:** skip TinyASR setup and generate a configuration using the core executable:
 
@@ -87,20 +87,18 @@ Speech recognition (ASR) converts the lecture audio to timestamped text; the AI 
 
 | Request for a new transcription | Engine selected |
 | --- | --- |
-| Spoken language is Persian (`fa` / `fa-IR`), with a configured external runner (TinyASR setup) | TinyASR (reported as `external`) |
-| Persian, without a configured external runner | faster-whisper |
-| Any other spoken language, or language unknown (`auto`) | faster-whisper |
-| Explicit Whisper engine or a requested Whisper model | faster-whisper |
-| Explicit external engine | Configured external runner; fails if not configured |
+| Multilingual profile configured, known spoken language | TinyASR using the installed pack for that language |
+| Multilingual profile configured, spoken language unknown (`auto`) | TinyLID + speech VAD, then TinyASR using the detected language's installed pack |
+| Requested pack missing / conflicting or uncertain LID | Actionable error, no automatic downloads or fabricated text |
+| Legacy Persian setup, known Persian | TinyASR Persian runner |
+| No TinyASR profile, or explicit Whisper engine/model | faster-whisper (if configured/available) |
 | MP3, WAV or MP4 only | No ASR |
 
-Under the default `auto` engine policy, the host passes the **spoken language** (not the requested output language) to LectureMCP. For a known Persian lecture it should pass `language=fa`. If the language is unknown, Whisper can detect it during transcription. LectureMCP does not benchmark two models on the fly, automatically switch across them after language detection, or require both to be installed. An English lecture can be transcribed by Whisper and summarized in Persian by the AI client.
+The host supplies the **spoken language**, not the requested note language. If unknown, TinyLID examines bounded portions of voiced audio and refuses low-confidence or conflicting results. The model catalog maps available upstream language variants to independently downloadable packs. A single selected language is transcribed throughout; mixed speech remains a quality limitation. Only languages tested on known references should be advertised as quality-validated. An English lecture can be transcribed in English while the AI client writes Persian notes.
 
-A custom external runner may be something other than TinyASR; the TinyASR setup binds the external engine to TinyASR. Do not combine an explicit external-engine request with a Whisper `model` parameter: they conflict.
+The local TinyASR profile prints an offline-by-default configuration. If the selected language pack is missing, repeat `setup tinyasr --multilingual --language <code>` with the same data directory, review the plan and opt in with `--yes`. A request to an AI agent must not trigger unapproved model downloads. Existing verified packs are reused. Whisper remains available as an explicit alternate engine and can be configured locally or via `--allow-whisper-downloads` at setup. A failed TinyASR run never silently substitutes Whisper.
 
-TinyASR is a separate, local Persian option using [Telegram's TinyASR model](https://huggingface.co/TelegramMessenger/TinyASR) and [TinyASR upstream](https://github.com/dkaraush/tinyasr). The generated configuration is ASR-offline by default; optional Whisper downloads require `--allow-whisper-downloads` at setup, or configure a local Whisper environment/model. This is not a hidden fallback: failure of the selected runner is reported, not silently replaced by another engine.
-
-Inspect `transcript_engine` in the lecture status/manifest (`external` or `whisper`). Completed evidence is cached and reused; explicitly requesting a different engine prompts re-transcription rather than falsely labeling cached text. A failed replacement retains the previous successful evidence. Advanced operators can choose `--asr-engine whisper` or `--asr-engine external` and supply approved local runner paths. See [TinyASR setup and offline options](docs/TINYASR_SETUP.md) and [external ASR protocol](docs/ASR_RUNNER_PROTOCOL.md).
+Use `asr_engine=tinyasr` for an explicit multilingual TinyASR request and `asr_engine=whisper` for Whisper; `external` retains operator-configured generic runner compatibility. `transcript_engine=external` together with `transcript_provenance.variant=tinyasr-multilingual` identifies TinyASR in completed evidence, including model pack, spoken language, and LID confidence when detected. Cache replacement requires explicit consent when engine/profile or requested language differs. See [TinyASR setup](docs/TINYASR_SETUP.md), [multilingual runner](integrations/tinyasr-multilingual/README.md), and [external ASR protocol](docs/ASR_RUNNER_PROTOCOL.md).
 
 ## How it works
 

@@ -30,3 +30,17 @@ func TestSetupProfileAbsentAndCorrupt(t *testing.T) {
 		t.Fatal("explicit paths combined with profile")
 	}
 }
+
+func TestMultilingualCorruptProfileDoesNotFallBack(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "engines", multilingualProfile)
+	if e := os.MkdirAll(dir, 0700); e != nil {
+		t.Fatal(e)
+	}
+	if _, _, e := configuredSetupASR(root, "node", lecture.ASRConfig{Engine: "auto"}); e == nil {
+		t.Fatal("corrupt new profile silently ignored")
+	}
+	if _, found, e := configuredSetupASR(root, "node", lecture.ASRConfig{Engine: "whisper"}); e != nil || found {
+		t.Fatal("explicit Whisper must not reuse corrupt profile")
+	}
+}

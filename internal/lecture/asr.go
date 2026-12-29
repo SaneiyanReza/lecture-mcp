@@ -13,12 +13,14 @@ import (
 // ASRConfig is operator-owned local configuration, never a command supplied by an MCP request.
 // The optional external executable implements the documented generic file-based protocol.
 type ASRConfig struct {
-	Engine        string
-	Runner        string
-	RunnerScript  string
-	Model         string
-	WhisperPython string
-	Offline       bool
+	Engine         string
+	Runner         string
+	RunnerScript   string
+	Model          string
+	WhisperPython  string
+	Offline        bool
+	PreferExternal bool   // operator-configured multilingual runner, including unknown languages
+	SetupError     string // local verified-profile error; media-only work can still proceed
 }
 
 func (c ASRConfig) Select(language string) (string, error) {
@@ -26,12 +28,24 @@ func (c ASRConfig) Select(language string) (string, error) {
 		return "", fmt.Errorf("external ASR script needs an operator-configured runner")
 	}
 	engine := strings.ToLower(strings.TrimSpace(c.Engine))
+	if c.SetupError != "" && engine != "whisper" {
+		return "", fmt.Errorf("%s", c.SetupError)
+	}
+	if c.PreferExternal && engine != "whisper" && (c.Runner == "" || c.RunnerScript == "") {
+		return "", fmt.Errorf("multilingual ASR requires verified local runner configuration")
+	}
 	if engine == "" || engine == "auto" {
 		engine = "whisper"
 		lang := strings.ToLower(strings.TrimSpace(language))
-		if c.Runner != "" && (lang == "fa" || lang == "fa-ir") {
+		if c.Runner != "" && (c.PreferExternal || lang == "fa" || lang == "fa-ir") {
 			engine = "external"
 		}
+	}
+	if engine == "tinyasr" {
+		if !c.PreferExternal || c.RunnerScript == "" {
+			return "", fmt.Errorf("multilingual TinyASR is not configured; run setup tinyasr --multilingual")
+		}
+		engine = "external"
 	}
 	switch engine {
 	case "whisper":
@@ -48,7 +62,7 @@ func (c ASRConfig) Select(language string) (string, error) {
 		}
 		return engine, nil
 	default:
-		return "", fmt.Errorf("asr_engine must be auto, whisper, or external")
+		return "", fmt.Errorf("asr_engine must be auto, tinyasr, whisper, or external")
 	}
 }
 
@@ -179,4 +193,32 @@ func validateSegments(segments []Segment, duration int64) error {
 		previous = s.StartMS
 	}
 	return nil
+}
+
+// A specific engine/language request must not relabel or silently return different cached evidence.
+// A plain unspecified/auto request still reuses an existing completed transcript.
+func (m Manifest) MatchesASR(engine string, cfg ASRConfig, language string) bool {
+	if m.EvidenceEngine() != engine {
+		return false
+	}
+	if engine == "external" && cfg.PreferExternal && (m.TranscriptProvenance == nil || m.TranscriptProvenance.Variant != "tinyasr-multilingual") {
+		return false
+	}
+	requested := strings.ToLower(strings.TrimSpace(language))
+	if requested == "" || requested == "auto" || m.TranscriptProvenance == nil {
+		return true
+	}
+	prior := strings.ToLower(strings.TrimSpace(m.TranscriptProvenance.DetectedLanguage))
+	if prior == "" {
+		prior = strings.ToLower(strings.TrimSpace(m.TranscriptProvenance.RequestedLanguage))
+	}
+	if prior == "" || prior == "auto" {
+		return true
+	}
+	if prior == requested {
+		return true
+	}
+	// Accept locale aliases only when the canonical prior language is the requested base.
+	base, region, ok := strings.Cut(requested, "-")
+	return ok && len(region) == 2 && prior == base
 }

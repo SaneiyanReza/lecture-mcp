@@ -28,7 +28,8 @@ func printJSON(v any) error {
 	return enc.Encode(v)
 }
 func asrFlags(f *flag.FlagSet, c *lecture.ASRConfig) {
-	f.StringVar(&c.Engine, "asr-engine", "auto", "auto (external for explicit Persian if configured), whisper, or external")
+	f.StringVar(&c.Engine, "asr-engine", "auto", "auto (configured multilingual external preferred), tinyasr, whisper, or external")
+	f.BoolVar(&c.PreferExternal, "prefer-external-auto", false, "operator-configured multilingual external ASR for known and unknown spoken languages")
 	f.StringVar(&c.Runner, "asr-runner", "", "absolute path to an independently installed local ASR runner")
 	f.StringVar(&c.RunnerScript, "asr-runner-script", "", "optional trusted absolute script for an existing interpreter, operator configured only")
 	f.StringVar(&c.Model, "asr-model", "", "absolute local model path for the external runner (operator configuration)")
@@ -48,7 +49,7 @@ func respectExplicitWhisperModel(f *flag.FlagSet, c *lecture.ASRConfig) error {
 	switch c.Engine {
 	case "", "auto":
 		c.Engine = "whisper"
-	case "external":
+	case "external", "tinyasr":
 		return fmt.Errorf("--model selects Whisper; use --asr-model for an external runner")
 	}
 	return nil
@@ -67,6 +68,13 @@ func run(ctx context.Context, args []string) error {
 	case "setup":
 		if len(args) < 2 || args[1] != "tinyasr" {
 			return fmt.Errorf("usage: lecture-mcp setup tinyasr [options]")
+		}
+		for i, a := range args[2:] {
+			if a == "--multilingual" {
+				opts := append([]string{}, args[2:2+i]...)
+				opts = append(opts, args[3+i:]...)
+				return setupMultilingualTinyASR(ctx, opts)
+			}
 		}
 		return setupTinyASR(ctx, args[2:])
 	case "doctor":
@@ -104,7 +112,7 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		output, err := configText(*client, *command, dir, *ff, *uv, *model, asr.Engine, asr.Runner, asr.Model, asr.WhisperPython, asr.RunnerScript, asr.Offline)
+		output, err := configText(*client, *command, dir, *ff, *uv, *model, asr.Engine, asr.Runner, asr.Model, asr.WhisperPython, asr.RunnerScript, asr.Offline, asr.PreferExternal)
 		if err != nil {
 			return err
 		}
@@ -131,10 +139,12 @@ func run(ctx context.Context, args []string) error {
 			var e error
 			asr, found, e = configuredSetupASR(*root, *setupNode, asr)
 			if e != nil {
-				return e
-			}
-			if found {
-				fmt.Fprintln(os.Stderr, "Using verified local Persian TinyASR setup.")
+				// A failed optional engine does not make extraction or media export unavailable.
+				// Do not silently substitute Whisper; only an explicit Whisper request can opt out.
+				fmt.Fprintln(os.Stderr, "Optional TinyASR profile verification failed:", e)
+				asr.SetupError = "TinyASR profile could not be verified; review local setup or explicitly request Whisper. Media-only requests are available."
+			} else if found {
+				fmt.Fprintln(os.Stderr, "Using verified local TinyASR setup.")
 			} else {
 				fmt.Fprintln(os.Stderr, "No active TinyASR setup; media-only and configured Whisper remain available. No setup download was started.")
 			}
@@ -242,5 +252,6 @@ func run(ctx context.Context, args []string) error {
 }
 func usage() error {
 	fmt.Fprintln(os.Stderr, "Usage: lecture-mcp <setup|doctor|config|prepare|transcribe|export|inspect|content|prompt|serve|version> [options]")
+	fmt.Fprintln(os.Stderr, "Multilingual TinyASR: lecture-mcp setup tinyasr --multilingual --language fa,en --client codex --data-dir <private-dir> (plan only; add --yes after review)")
 	return errors.New("choose a command (see README)")
 }

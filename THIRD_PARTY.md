@@ -12,7 +12,7 @@ Adobe Connect is a product of Adobe. LectureMCP is independent and not affiliate
 
 ## Optional independently configured ASR executable
 
-The MIT LectureMCP core provides an engine-agnostic local file protocol and does not include TinyASR code, weights, or binary. TinyASR is GPL-3.0-or-later. Operators must obtain and use separately installed executables according to their respective licenses. This design does not by itself establish the licensing treatment of a particular combined distribution; review before packaging or publishing.
+The MIT LectureMCP core provides an engine-agnostic local file protocol and does not include TinyASR code, weights, or binary. The legacy v0.2 pinned TinyASR runtime revision was GPL-3.0-or-later. The v0.3 multilingual upstream snapshot lists Apache-2.0 for source/model; the LectureMCP independent runners remain GPL-3.0-or-later. Review exact artifact revision, model card, Silero VAD license and notices; no relicensing of previously pinned artifacts is implied. Operators must obtain and use separately installed executables according to their respective licenses. This design does not by itself establish the licensing treatment of a particular combined distribution; review before packaging or publishing.
 
 ## Notices for distributed core binaries
 
@@ -26,3 +26,5 @@ These notices accompany portable archives. Optional separately acquired ASR exec
 ## Optional integration source (separate license)
 
 The root MIT license applies to the core; the independent source in [integrations/tinyasr](integrations/tinyasr/README.md) is under GPL-3.0-or-later, with the full license in that directory. The opt-in setup downloads pinned official upstream artifacts directly to operator-selected private storage and verifies SHA-256. Core archives do not include the independent runner, TinyASR binaries or model weights. See upstream source and model notices in the integration guide.
+
+The [multilingual runner](integrations/tinyasr-multilingual/README.md) is also separately GPL-3.0-or-later. Its catalog identifies exact upstream revisions and compressed model pack checksums. Setup obtains the upstream runtime license separately and verifies it; it does not bundle model weights or runner code in the MIT executable.

@@ -64,8 +64,8 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 			return m, e
 		}
 		if ok {
-			if !o.SkipTranscript && checkEngine && len(cached.Transcript) > 0 && cached.EvidenceEngine() != engine {
-				return m, fmt.Errorf("cached transcript uses %s; transcribe the existing lecture with requested engine", cached.EvidenceEngine())
+			if !o.SkipTranscript && checkEngine && len(cached.Transcript) > 0 && !cached.MatchesASR(engine, o.ASR, o.Language) {
+				return m, fmt.Errorf("cached transcript uses %s or another language/profile; transcribe the existing lecture with the requested engine and spoken language", cached.EvidenceEngine())
 			}
 			if !o.SkipTranscript && len(cached.Transcript) > 0 && o.AudioFocus != "" {
 				old, _ := AudioFocus(cached.TranscriptFocus)
@@ -227,21 +227,22 @@ func Prepare(ctx context.Context, root string, o Options) (Manifest, error) {
 }
 
 type Summary struct {
-	TranscriptEngine    string               `json:"transcript_engine,omitempty"`
-	RecognitionCoverage *RecognitionCoverage `json:"recognition_coverage,omitempty"`
-	Speakers            []SpeakerSummary     `json:"speakers,omitempty"`
-	TranscriptFocus     string               `json:"transcript_focus,omitempty"`
-	AudioAvailable      bool                 `json:"audio_available"`
-	TranscriptState     string               `json:"transcript_state"`
-	ScreenSnapshots     int                  `json:"screen_snapshots"`
-	ID                  string               `json:"id"`
-	Title               string               `json:"title"`
-	DurationMS          int64                `json:"duration_ms"`
-	TranscriptSegments  int                  `json:"transcript_segments"`
-	BoardSnapshots      int                  `json:"board_snapshots"`
-	Slides              []Slide              `json:"slides"`
-	Warnings            []string             `json:"warnings"`
-	Directory           string               `json:"directory"`
+	TranscriptProvenance *TranscriptProvenance `json:"transcript_provenance,omitempty"`
+	TranscriptEngine     string                `json:"transcript_engine,omitempty"`
+	RecognitionCoverage  *RecognitionCoverage  `json:"recognition_coverage,omitempty"`
+	Speakers             []SpeakerSummary      `json:"speakers,omitempty"`
+	TranscriptFocus      string                `json:"transcript_focus,omitempty"`
+	AudioAvailable       bool                  `json:"audio_available"`
+	TranscriptState      string                `json:"transcript_state"`
+	ScreenSnapshots      int                   `json:"screen_snapshots"`
+	ID                   string                `json:"id"`
+	Title                string                `json:"title"`
+	DurationMS           int64                 `json:"duration_ms"`
+	TranscriptSegments   int                   `json:"transcript_segments"`
+	BoardSnapshots       int                   `json:"board_snapshots"`
+	Slides               []Slide               `json:"slides"`
+	Warnings             []string              `json:"warnings"`
+	Directory            string                `json:"directory"`
 }
 
 func Describe(root string, m Manifest) Summary {
@@ -255,21 +256,22 @@ func Describe(root string, m Manifest) Summary {
 		}
 	}
 	focus, _ := AudioFocus(m.TranscriptFocus)
-	return Summary{TranscriptEngine: m.EvidenceEngine(), RecognitionCoverage: coverageOf(m), Speakers: m.Speakers, TranscriptFocus: focus, AudioAvailable: m.Audio != "", TranscriptState: state, ScreenSnapshots: len(m.Visuals), ID: m.ID, Title: m.Title, DurationMS: m.DurationMS, TranscriptSegments: len(m.Transcript), BoardSnapshots: len(m.Boards), Slides: m.Slides, Warnings: m.Warnings, Directory: dir}
+	return Summary{TranscriptProvenance: m.TranscriptProvenance, TranscriptEngine: m.EvidenceEngine(), RecognitionCoverage: coverageOf(m), Speakers: m.Speakers, TranscriptFocus: focus, AudioAvailable: m.Audio != "", TranscriptState: state, ScreenSnapshots: len(m.Visuals), ID: m.ID, Title: m.Title, DurationMS: m.DurationMS, TranscriptSegments: len(m.Transcript), BoardSnapshots: len(m.Boards), Slides: m.Slides, Warnings: m.Warnings, Directory: dir}
 }
 
 type Chunk struct {
-	TranscriptEngine           string        `json:"transcript_engine,omitempty"`
-	TranscriptFocus            string        `json:"transcript_focus"`
-	TranscriptState            string        `json:"transcript_state"`
-	TranscriptAvailableUntilMS int64         `json:"transcript_available_until_ms"`
-	Visuals                    []VisualFrame `json:"visuals"`
-	ID                         string        `json:"id"`
-	StartMS                    int64         `json:"start_ms"`
-	EndMS                      int64         `json:"end_ms"`
-	NextMS                     *int64        `json:"next_ms,omitempty"`
-	Transcript                 []Segment     `json:"transcript"`
-	Boards                     []Board       `json:"boards"`
+	TranscriptProvenance       *TranscriptProvenance `json:"transcript_provenance,omitempty"`
+	TranscriptEngine           string                `json:"transcript_engine,omitempty"`
+	TranscriptFocus            string                `json:"transcript_focus"`
+	TranscriptState            string                `json:"transcript_state"`
+	TranscriptAvailableUntilMS int64                 `json:"transcript_available_until_ms"`
+	Visuals                    []VisualFrame         `json:"visuals"`
+	ID                         string                `json:"id"`
+	StartMS                    int64                 `json:"start_ms"`
+	EndMS                      int64                 `json:"end_ms"`
+	NextMS                     *int64                `json:"next_ms,omitempty"`
+	Transcript                 []Segment             `json:"transcript"`
+	Boards                     []Board               `json:"boards"`
 }
 
 func Content(m Manifest, start, window int64) (Chunk, error) {
@@ -282,6 +284,7 @@ func Content(m Manifest, start, window int64) (Chunk, error) {
 	}
 	c := Chunk{ID: m.ID, StartMS: start, EndMS: end, Transcript: []Segment{}, Boards: []Board{}, Visuals: []VisualFrame{}}
 	c.TranscriptEngine = m.EvidenceEngine()
+	c.TranscriptProvenance = m.TranscriptProvenance
 	c.TranscriptFocus, _ = AudioFocus(m.TranscriptFocus)
 	c.TranscriptState = m.TranscriptState
 	if c.TranscriptState == "" {

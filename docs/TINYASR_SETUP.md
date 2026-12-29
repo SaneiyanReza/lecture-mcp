@@ -1,4 +1,19 @@
-# Persian TinyASR setup (v0.2.0-beta.1+)
+# TinyASR setup
+
+## Multilingual setup (v0.3 development candidate)
+
+The new profile is separate from the verified Persian v0.2 installation. Review the chosen packs and paths, then confirm explicitly:
+
+```sh
+lecture-mcp setup tinyasr --multilingual --language fa,en --data-dir /private/study-data --client codex
+lecture-mcp setup tinyasr --multilingual --language fa,en --data-dir /private/study-data --client codex --yes
+```
+
+Use `--language fa` for Persian only. Repeat the command with a supported exact spoken language (for example `es`) and the same data directory to add a new verified pack without replacing the runtime or existing packs. Auto speech language identification uses local TinyLID and Silero VAD on bounded voice samples; an uncertain result asks for the spoken language, and a missing pack asks for setup. No recording is uploaded and no model is downloaded during inference. The returned host config prefers the multilingual runner, including for unknown languages, and defaults to offline ASR. Whisper is optional and user-selectable. The model does not guarantee accurate code-switching or instructor recognition.
+
+For offline setup use `--offline --assets-dir <verified-assets> --runner-dir <trusted-source> --yes`. Assets: pinned `tinyasr.wasm`, `tinylid.bin.gz`, `silero_vad.onnx.gz`, `UPSTREAM-LICENSE` (the upstream license file renamed locally), and the chosen `*.tzf.gz` packs. The independent runner source directory contains `runner.cjs`, `catalog.json`, and `LICENSE`. See exact pinned [catalog](../integrations/tinyasr-multilingual/catalog.json) and [runner guide](../integrations/tinyasr-multilingual/README.md). Portable automatic source retrieval requires the exact matching published release tag.
+
+## Legacy Persian setup (v0.2.0-beta.1+)
 
 This command requires v0.2.0-beta.1 or later.
 

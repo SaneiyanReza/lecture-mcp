@@ -229,3 +229,44 @@ func TestExternalTrustedScriptArgument(t *testing.T) {
 		t.Fatal("script without runner accepted")
 	}
 }
+
+func TestMultilingualSelectionAndProvenance(t *testing.T) {
+	exe, e := os.Executable()
+	if e != nil {
+		t.Fatal(e)
+	}
+	cfg := ASRConfig{Runner: exe, RunnerScript: exe, PreferExternal: true}
+	for _, lang := range []string{"fa", "en", "auto", ""} {
+		got, e := cfg.Select(lang)
+		if e != nil || got != "external" {
+			t.Fatalf("select %q: %s %v", lang, got, e)
+		}
+	}
+	explicit := cfg
+	explicit.Engine = "tinyasr"
+	if got, e := explicit.Select("auto"); e != nil || got != "external" {
+		t.Fatalf("explicit TinyASR %s %v", got, e)
+	}
+	if _, e = (ASRConfig{Engine: "tinyasr", Runner: exe}).Select("fa"); e == nil {
+		t.Fatal("unconfigured tinyasr accepted")
+	}
+	old := Manifest{TranscriptEngine: "external"}
+	if old.MatchesASR("external", cfg, "fa") {
+		t.Fatal("legacy profile silently relabeled")
+	}
+	m := Manifest{TranscriptEngine: "external", TranscriptProvenance: &TranscriptProvenance{Variant: "tinyasr-multilingual", DetectedLanguage: "fa", ModelPack: "fa.tzf.gz"}}
+	if !m.MatchesASR("external", cfg, "fa-IR") || m.MatchesASR("external", cfg, "en") || m.MatchesASR("whisper", cfg, "fa") {
+		t.Fatal("cache provenance mismatch")
+	}
+}
+
+func TestBrokenOptionalProfileRequiresExplicitAlternative(t *testing.T) {
+	cfg := ASRConfig{SetupError: "setup verification failed"}
+	if _, e := cfg.Select("fa"); e == nil {
+		t.Fatal("automatic hidden Whisper fallback")
+	}
+	cfg.Engine = "whisper"
+	if got, e := cfg.Select("fa"); e != nil || got != "whisper" {
+		t.Fatal("explicit alternate rejected")
+	}
+}

@@ -87,7 +87,7 @@ func transcribeFocused(ctx context.Context, dir string, m *Manifest, o Options) 
 		return nil, err
 	}
 	if focus == "all" {
-		return transcribe(ctx, dir, m.Audio, o)
+		return transcribeWithProvenance(ctx, dir, m.Audio, o, m)
 	}
 	files, err := filesUnder(filepath.Join(dir, "raw"))
 	if err != nil {
@@ -116,5 +116,14 @@ func transcribeFocused(ctx context.Context, dir string, m *Manifest, o Options) 
 	if err != nil {
 		return nil, err
 	}
-	return transcribe(ctx, dir, rel, o)
+	return transcribeWithProvenance(ctx, dir, rel, o, m)
+}
+
+func transcribeWithProvenance(ctx context.Context, dir, audio string, o Options, m *Manifest) ([]Segment, error) {
+	var p TranscriptProvenance
+	seg, e := transcribe(ctx, dir, audio, o, &p)
+	if e == nil && len(seg) > 0 {
+		m.TranscriptProvenance = &p
+	}
+	return seg, e
 }

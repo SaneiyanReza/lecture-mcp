@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--external-model",help="Absolute local model path for that runner")
     parser.add_argument("--speech-fixture",help="Authorized 16kHz mono WAV containing intelligible speech, for optional real ASR smoke")
     parser.add_argument("--language",default="fa")
+    parser.add_argument("--multilingual", action="store_true", help="Test the configured multilingual profile and durable provenance")
     args = parser.parse_args()
     external = bool(args.external_runner or args.external_model or args.speech_fixture or args.external_runner_script)
     if external and not (args.external_runner and args.external_model and args.speech_fixture):
@@ -52,6 +53,8 @@ def main():
         command=[args.binary,"serve","--data-dir",str(root/"data"),"--ffmpeg",args.ffmpeg]
         if external:
             command += ["--asr-runner",str(Path(args.external_runner).resolve()),"--asr-model",str(Path(args.external_model).resolve()),"--uv","nonexistent-uv"]
+            if args.multilingual:
+                command += ["--prefer-external-auto", "--asr-offline"]
             if args.external_runner_script:
                 command += ["--asr-runner-script",str(Path(args.external_runner_script).resolve())]
         p = subprocess.Popen(
@@ -114,6 +117,11 @@ def main():
             if external:
                 assert status["summary"]["transcript_engine"]=="external" and status["summary"]["transcript_segments"]>0
                 assert content["transcript_engine"]=="external" and content["transcript"]
+                if args.multilingual:
+                    provenance=status["summary"]["transcript_provenance"]
+                    assert provenance["variant"]=="tinyasr-multilingual" and provenance["detected_language"] and provenance["model_pack"]
+                    assert content["transcript_provenance"]==provenance
+                    print("PASS: durable multilingual language/pack/engine provenance")
                 cached=json.loads(call("prepare_lecture",request)[0]["text"])
                 assert cached["id"]==lecture_id and cached["state"]=="complete"
                 try:

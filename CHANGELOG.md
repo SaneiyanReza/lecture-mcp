@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — v0.3.0-beta.1 candidate
+
+- Opt-in multilingual TinyASR setup with independently verified language packs, local TinyLID detection, VAD and offline-by-default operation. Adds one language pack at a time without changing existing setup.
+- Explicit TinyASR engine selection; legacy Persian profile and optional Whisper compatibility retained. Missing packs, mixed-language signals, and uncertain detection report actionable errors, without hidden downloads or fallback.
+- Durable transcript engine variant, selected language, pack and LID confidence; cache mismatch and replacement protection. Media-only requests still skip speech recognition.
+
 ## 0.2.0-beta.1 (early beta)
 
 - Explicit, hash-verified Persian TinyASR setup with plan-only default, consent, offline import, independent GPL runner, local self-test and host configuration generation.
