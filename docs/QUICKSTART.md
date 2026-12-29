@@ -1,104 +1,89 @@
-# Quickstart: from one class recording to a usable result
+# Quickstart: first recording
 
-LectureMCP is a local-first extraction engine and MCP server for authorized Adobe Connect archives. Intended users are students/researchers with a compatible AI host. It does not provide sign-in bypasses, unlimited model usage, or a built-in chat model.
+Choose media extraction or study material. LectureMCP runs locally; only the AI client writes final notes or a presentation. See the [README](../README.md) for the engine selection table.
 
-## 1. Choose how you want to use it
+## 1. Get the portable binary
 
-- **Only download/export media, no AI host:** use the CLI (`prepare --skip-transcript`, then `export`). No ASR model or uv necessary.
-- **Exam notes or presentation:** prepare an AI host and a local speech engine (Whisper with uv, or a separately configured external runner). The AI host composes the final material.
+Download the appropriate ZIP from [v0.2.0-beta.1 Releases](https://github.com/SaneiyanReza/lecture-mcp/releases/tag/v0.2.0-beta.1): Windows x64, Linux x64/ARM64, or macOS Intel/Apple Silicon. Check its SHA-256 against SHA256SUMS.txt via `Get-FileHash <zip>` on Windows, `sha256sum <zip>` on Linux or `shasum -a 256 <zip>` on macOS. Extract it and open a terminal in the directory. No Go, clone or build is required.
 
-## 2. Get the executable
+For source development only: Go 1.24.4+, then `go build -o lecture-mcp ./cmd/lecture-mcp` (use `.exe` on Windows).
 
-Download the appropriate Windows x64 or Linux x64 ZIP and SHA256SUMS.txt from [a compatible beta release](https://github.com/SaneiyanReza/lecture-mcp/releases). Check its SHA-256 (PowerShell: `Get-FileHash <zip>`; Linux: `sha256sum <zip>`) before extracting. For other platforms or development, build from the source checkout using Go 1.24.4+:
+## 2. Choose your workflow and dependencies
 
-```sh
-go build -o lecture-mcp ./cmd/lecture-mcp
-```
+- **Media only:** FFmpeg; FFprobe for original-screen MP4. Skip ASR and the MCP host if using the CLI.
+- **Persian notes:** FFmpeg, existing compatible Node.js (Node 24 tested), optional TinyASR setup, compatible AI host. Python/uv are not required for TinyASR itself.
+- **Multilingual notes:** FFmpeg, Whisper via uv or existing Python/faster-whisper, and a compatible AI host.
+
+Use existing trusted absolute paths instead of changing PATH. `pdftotext` is optional. `lecture-mcp doctor` checks presence offline, not runtime/GPU/model accuracy. It may show optional tools as missing. For Whisper GPU acceleration, see the [faster-whisper GPU requirements](https://github.com/SYSTRAN/faster-whisper#gpu); a driver alone is not sufficient.
+
+## 3. Generate the correct MCP configuration
+
+### TinyASR option for Persian
 
 Windows PowerShell:
 
 ```powershell
-go build -o lecture-mcp.exe ./cmd/lecture-mcp
-.\lecture-mcp.exe version
+.\lecture-mcp.exe setup tinyasr --language fa --client codex --data-dir 'D:\MyStudyData'
+.\lecture-mcp.exe setup tinyasr --language fa --client codex --data-dir 'D:\MyStudyData' --yes
 ```
 
-The first beta includes portable Windows x64 and Linux x64 core binaries and matching SHA-256 checksums. It does not embed FFmpeg, uv, model weights, or the independent GPL runner.
+On Linux/macOS use `./lecture-mcp` and an absolute private data directory. The plan makes no writes; `--yes` authorizes pinned, hash-verified public asset downloads and writes to the chosen directory. It checks existing Node, verifies the runner/model, runs a local silence self-test and prints the MCP entry. This does not mutate system or client settings. If dependencies are not on PATH, pass their absolute existing paths using `--node` and `--ffmpeg`. See [online/offline TinyASR setup](TINYASR_SETUP.md).
 
-## 3. Check dependencies
+### Whisper option
 
-Install FFmpeg/ffprobe and uv through their official distribution channels only if needed. Use trusted existing absolute paths instead of changing PATH:
+Skip TinyASR setup and generate the MCP entry:
 
 ```powershell
-.\lecture-mcp.exe doctor --ffmpeg 'C:\Tools\ffmpeg\bin\ffmpeg.exe' --uv 'C:\Tools\uv.exe' --language fa
-```
-
-```sh
-./lecture-mcp doctor --language fa
-```
-
-`doctor` is offline and checks presence, not working GPU/runtime libraries or the accuracy of models. `ffprobe` is needed for original-screen MP4; `pdftotext` is optional for PDF text. The standard Whisper setup downloads dependencies and model files on first use, then transcribes locally. Use a verified offline model directory and `--asr-offline` if internet access is limited. For no uv provisioning, add `--whisper-python` with an existing absolute Python executable that already imports faster-whisper. The flags, not ambient environment variables, enforce the chosen ASR download policy across MCP hosts. A named model may still be cached locally; use a verified absolute model to avoid ambiguity. For external runner setup, see [protocol](ASR_RUNNER_PROTOCOL.md). TinyASR is optional and separately licensed; a supported portable native runner for every platform has not yet been verified. Operators may also configure a separately obtained trusted interpreter script (`--asr-runner-script`, e.g. existing Node), but this is an experimental compatibility path rather than bundled support.
-
-## 4. Optional Persian setup (v0.2.0-beta.1+)
-
-For v0.2.0-beta.1 or later, run `lecture-mcp setup tinyasr --language fa --client codex --data-dir /private/study-data` to review the plan, then add `--yes` to execute. The command checks an existing Node.js executable, retrieves and verifies the optional independent engine and model, runs a local silence test, and prints the host configuration. It does not modify client settings or install system packages. See [online/offline setup and attribution](TINYASR_SETUP.md). This command is not in the earlier v0.1.0-beta.1.
-
-## 5. Connect your AI host
-
-Generate the configuration for your client, **without writing any client setting**:
-
-```powershell
-.\lecture-mcp.exe config --client cursor --data-dir 'D:\MyStudyData' --ffmpeg 'C:\Tools\ffmpeg\bin\ffmpeg.exe'
 .\lecture-mcp.exe config --client codex --data-dir 'D:\MyStudyData'
-.\lecture-mcp.exe config --client claude --data-dir 'D:\MyStudyData'
 ```
 
-Unix-like example:
+Using uv, the standalone configuration may download dependencies and model on first use; set `--asr-offline` if you do not want that. Use `--whisper-python <absolute-existing-python> --model <absolute-verified-model-dir> --asr-offline` to use an existing local faster-whisper environment/model without uv provisioning. Use `--ffmpeg` and `--uv` for absolute executable paths as needed.
+
+For a TinyASR configuration, Whisper downloads are disabled by default; optionally pass `--allow-whisper-downloads` to TinyASR setup if you explicitly wish to allow them, or set existing `--whisper-python` and `--model` in that setup. Keep the printed TinyASR entry (plain `config` alone will not preserve the runner).
+
+### Connect the host
+
+Replace `codex` with `cursor` or `claude` in the command. Merge only the generated LectureMCP entry into the host configuration; Cursor/Claude use JSON `mcpServers`, Codex uses TOML `[mcp_servers.lecture-mcp]`. Reload MCP or restart the host as needed. Confirm the connection and approve the intended operations in the host's supported permission UI. The host may require its own model access; LectureMCP does not provide unlimited model usage or an extra LLM API key.
+
+For hosts supporting MCPB, see [Bundle/Registry](MCP_REGISTRY.md). A successful stdio connection alone does not establish full native-agent workflow compatibility; real one-request notes have been verified with Windows Codex CLI. Cursor and Claude templates are for evaluation.
+
+## 4. Ask for the output
+
+Use a valid authorized Adobe Connect URL or local ZIP:
+
+> This recording is taught in Persian. Use LectureMCP to write concise Persian exam notes, with instructor emphasis, worked examples, assigned exercises and timestamped board/slide evidence: <recording>.
+
+For an English lecture with Persian notes, say the spoken language is English. When the language is unknown, the host may use `language=auto` (Whisper). The selected engine is shown in `transcript_engine`. See the [engine selection table](../README.md#how-speech-to-text-engine-selection-works).
+
+Other tasks:
+
+> Create a ten-minute presentation outline and speaker notes from this recording.
+
+> Extract only the MP3 from this recording.
+
+The host should start preparation, obtain the returned lecture ID internally, poll status and read chronological content windows and relevant images/slides. For media-only requests it should skip ASR, start export and poll until complete. Missing or partial evidence must be explicitly disclosed. Extra explanations and extended practice should remain separate from instructor content.
+
+## 5. CLI use without an AI host
+
+Media:
 
 ```sh
-./lecture-mcp config --client codex --data-dir "$HOME/lecture-data"
+lecture-mcp prepare --input recording.zip --skip-transcript
+lecture-mcp export --id <returned-id> --format mp3
+lecture-mcp export --id <returned-id> --format mp4 --video-mode auto
 ```
 
-Copy or merge only the `lecture-mcp` entry into the project's MCP configuration, keeping existing settings. Cursor and Claude JSON use the `mcpServers` container; Codex uses a TOML `[mcp_servers.lecture-mcp]` table. Use the host's supported configuration workflow for the version you have. Restart the host or reload MCP servers if required. When the client prompts for tool permission, review and approve the specific local LectureMCP operation. The tool does not silently grant itself permission. An interactive approval may prevent noninteractive script execution; use the supported client approval interface. In a Codex CLI version that advertises its official automatic approval reviewer option, a scoped test can use that reviewer (not bypass approval controls). Confirm that `lecture-mcp` appears connected before testing.
-
-Client compatibility is a release gate: successful stdio connection alone does not establish one-request note generation. Codex CLI on Windows has passed a real one-request notebook test; Cursor and Claude templates are offered for evaluation, not a claim of verified native-agent compatibility. An account login or model entitlement may be required by the host; LectureMCP does not add a separate LLM API key.
-
-## 6. Ask for the output
-
-Use an actual authorized recording URL or a ZIP from your university. Do not send the session token to unrelated services. If your AI host sends prompts to a remote model, its data policy applies; consider a local host for private content.
-
-Persian exam notes:
-
-> این کلاس را کامل بررسی کن و مطابق جزوه امتحانی LectureMCP برای من جزوه فارسی، نکات استاد و تمرین‌های حل‌شده بنویس. فایل یا لینک مجاز: <recording>
-
-Presentation:
-
-> از همین کلاس برای ارائه ده‌دقیقه‌ای فارسی، طرح اسلاید و متن گفتاری آماده کن: <recording>
-
-Audio only:
-
-> فقط MP3 کلاس را استخراج کن: <recording>
-
-The host should start preparation, obtain the returned lecture ID internally, poll status and retrieve all time windows plus the relevant images/slides. For media output only it should skip ASR, start export and poll until complete. A missing slide, noisy speech, or partial transcription must be clearly disclosed. The default exam notebook is concise and exam-first, using the amount of substantive instruction instead of total recording time as a guide. Explicit professor examples, assignments and exam emphasis are preserved; extra explanations and extended practice are opt-in.
-
-## 7. CLI without an AI host
+Local evidence (not final notes), with the standard Whisper path:
 
 ```sh
-./lecture-mcp prepare --input recording.zip --skip-transcript
-./lecture-mcp export --id <returned-id> --format mp3
-./lecture-mcp export --id <returned-id> --format mp4 --video-mode auto
+lecture-mcp prepare --input recording.zip --language fa --title "Session 01"
+lecture-mcp inspect --id <returned-id>
+lecture-mcp content --id <returned-id> --start-ms 0 --window-ms 300000
+lecture-mcp prompt
 ```
 
-Notes evidence locally (not final prose):
+Add `--data-dir` consistently to choose the private directory for all commands. See `lecture-mcp help` for options. Use an authorized HTTPS URL in place of ZIP only if archive download is permitted. Local cache keys use file hashes; remote keys exclude transient query tokens. Use `--force-refresh` only for intentional reprocessing. If permission expires or the source blocks network access, use an authorized ZIP; do not bypass restrictions.
 
-```sh
-./lecture-mcp prepare --input recording.zip --language fa --title 'Session 01'
-./lecture-mcp inspect --id <returned-id>
-./lecture-mcp content --id <returned-id> --start-ms 0 --window-ms 300000
-./lecture-mcp prompt
-```
+## 6. Check the result
 
-For a direct authorized HTTPS link use `--input` in exactly the same way, quoting the whole URL. Local archive cache keys use file hashes; remote keys exclude transient query tokens. Use `--force-refresh` only for intentional reprocessing. Do not rely on an expired URL when an authorized ZIP is available.
-
-## 8. Check the result
-
-For exam notes, compare the instructor's explicit statements to cited timestamps, distinguish student questions from instructor statements, and label any AI explanation or exercise solution. For audio/video, a reconstruction from the archive may differ from the original meeting layout. If a slide reference is missing its bytes, do not infer the original slide. See [troubleshooting](TROUBLESHOOTING.md).
+Compare important instructor statements with the timestamps and available evidence. Separate AI-generated solutions and student comments from verified instructor statements. Missing slide bytes cannot be reconstructed, and a sampled video preview is not the original recording. Local ASR doesn't imply local final AI inference: the host may send requested evidence to its model provider. Use only material you are authorized to process. See [troubleshooting](TROUBLESHOOTING.md) and [security](../SECURITY.md).
