@@ -2,3 +2,8 @@
 integrations/tinyasr/runner.cjs text eol=lf
 integrations/tinyasr/runner.test.cjs text eol=lf
 integrations/tinyasr/LICENSE text eol=lf
+# Multilingual profile verifies exact catalog/runner source bytes.
+integrations/tinyasr-multilingual/runner.cjs text eol=lf
+integrations/tinyasr-multilingual/runner.test.cjs text eol=lf
+integrations/tinyasr-multilingual/catalog.json text eol=lf
+integrations/tinyasr-multilingual/LICENSE text eol=lf

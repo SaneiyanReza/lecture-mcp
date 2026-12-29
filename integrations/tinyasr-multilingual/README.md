@@ -1,0 +1,9 @@
+# Multilingual TinyASR runner (development candidate)
+
+Independent Node.js WASM runner derived from LectureMCP's GPL-3.0-or-later external runner. It is not bundled or linked into the MIT core. The public model catalog contains language identifiers, exact compressed artifact sizes and SHA-256 values obtained from the pinned upstream web model table and Hugging Face LFS metadata. The upstream snapshots referenced by this catalog are [TinyASR runtime](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) and [TelegramMessenger/TinyASR models](https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239). Review their applicable licenses and notices before redistribution.
+
+This component uses a private profile directory: `runtime/` contains the verified WASM, compressed Silero VAD and TinyLID model and catalog; `packs/<pack-name>/` contains only explicitly installed `.tzf.gz` archives. No network calls are made during inference. It checks size and hash before bounded expansion. The runner honors explicit spoken language; for `auto`, it tests bounded excerpts using VAD and TinyLID, refuses insufficient confidence or conflicting languages, and reports the selected language/model pack in progress metadata. It transcribes the selected single language across the recording; code switching is not guaranteed. Missing packs require operator setup rather than downloads during inference.
+
+The first development proof used authorized/synthetic audio (no audio or transcripts in source control) for Persian and English, plus silence and missing pack scenarios. Catalog entries are upstream-supported, not claims of independently validated language accuracy. No core setup/selection integration is complete at this checkpoint.
+
+Run `node --test integrations/tinyasr-multilingual/runner.test.cjs` from the repository root.
